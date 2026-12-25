@@ -61,7 +61,13 @@ type Config struct {
 	// Lazy (G19, ALMA_GO_LAZY_NODE=1) holds the first start back until
 	// Demand: the Go server answers alone until something needs Node.
 	Lazy bool
+	// Off: there is no Node to run. Demand starts nothing, and a wait for
+	// the child answers ErrOff at once instead of running out its timeout.
+	Off bool
 }
+
+// ErrOff is WaitReady's answer on a server built to run without Node.
+var ErrOff = errors.New("this Alma runs without Node")
 
 // Supervisor runs one child at a time.
 type Supervisor struct {
@@ -121,7 +127,9 @@ func New(cfg Config) *Supervisor {
 		cfg.Logf = log.Printf
 	}
 	s := &Supervisor{cfg: cfg, ready: make(chan struct{}), demanded: make(chan struct{}), stopped: make(chan struct{})}
-	if !cfg.Lazy {
+	if cfg.Off {
+		s.cfg.Lazy = true
+	} else if !cfg.Lazy {
 		s.isDemanded = true
 		close(s.demanded)
 	}
@@ -135,6 +143,16 @@ func (s *Supervisor) Lazy() bool { return s.cfg.Lazy }
 // last Park) logs its reason; later calls, and every call on a supervisor
 // that is not Lazy, do nothing.
 func (s *Supervisor) Demand(reason string) {
+	if s.cfg.Off {
+		s.mu.Lock()
+		first := s.reason != reason
+		s.reason = reason
+		s.mu.Unlock()
+		if first {
+			s.cfg.Logf("[GoLazy] no Node for %s", reason)
+		}
+		return
+	}
 	s.mu.Lock()
 	if s.isDemanded {
 		s.mu.Unlock()
@@ -259,6 +277,9 @@ func (s *Supervisor) Ready() bool {
 
 // WaitReady blocks until a child is healthy or ctx ends.
 func (s *Supervisor) WaitReady(ctx context.Context) error {
+	if s.cfg.Off {
+		return ErrOff
+	}
 	s.mu.Lock()
 	ch := s.ready
 	s.mu.Unlock()

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/yetone/alma/server-go/internal/httpx"
+	"github.com/yetone/alma/server-go/internal/nodechild"
 )
 
 // LiveMessageHeader carries a Node-less Go turn's live assistant message
@@ -136,6 +137,10 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		cancel()
 		if err != nil {
 			if r.Context().Err() != nil {
+				return
+			}
+			if errors.Is(err, nodechild.ErrOff) {
+				httpx.Error(w, r, http.StatusNotImplemented, "Not available: this Alma runs without Node")
 				return
 			}
 			httpx.Error(w, r, http.StatusServiceUnavailable, "Alma server is starting")
