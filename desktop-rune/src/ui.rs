@@ -19,11 +19,14 @@ mod complete;
 mod compose;
 mod files;
 mod keys;
+mod health;
 mod models;
+mod pictures;
 mod queue;
 mod session;
 
 pub use keys::Input;
+pub use pictures::SIDE;
 
 pub const TERM_SIZE: f32 = 13.0;
 pub const TERM_LINE: f32 = 18.0;
@@ -188,9 +191,13 @@ pub struct Ui {
     pub search: Option<TextEdit>,
     pub fresh: Fresh,
     pub starting: Option<Starting>,
+    pictures: pictures::Pictures,
     pub menu: Option<Menu>,
     pub show_working: bool,
     pub show_done: bool,
+    pub show_todos: bool,
+    /// The chat is scrolled away from its end.
+    pub away: bool,
     pub hide_side: bool,
     pub error: String,
     /// The moment scenes are drawn at; the clock otherwise.
@@ -585,6 +592,7 @@ impl Ui {
         self.menu = None;
         self.error.clear();
         self.loading_older = false;
+        self.away = false;
         self.starting = None;
         self.term = Term::default();
     }

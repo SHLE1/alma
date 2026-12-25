@@ -125,9 +125,14 @@ fn busy(s: &mut Ui) {
         "6",
         json!([
             {"id": "u", "kind": "user", "text": "这个仓库是做什么的？", "time": "2026-12-25T00:53:08.000Z"},
-            tool("t1", "Read", "README.md", "# relay"),
+            {"id": "t1", "kind": "tool", "tool": {"name": "Edit", "input": {"file_path": "relay.go", "old_string": "a := 1\nb := 2", "new_string": "a := 1\nb := 3\nc := 4"}, "done": true}},
         ]),
     );
+    s.chat.todos = read_list(Some(&json!([{"content": "读入口", "status": "completed"}, {"content": "看转发怎么做", "status": "in_progress"}, {"content": "写总结", "status": "pending"}])));
+    s.show_todos = true;
+    s.chat.toggle("work-t1");
+    s.chat.toggle("t1");
+    s.away = true;
     s.chat.set_live("m".into(), "一个中继服务：手机和电脑都连它，它在两边之间转发消息。\n\n- `cmd/relay` 是入口\n- `internal/relay` 管".into());
 }
 

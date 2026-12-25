@@ -52,6 +52,11 @@ pub fn post(port: u16, path: &str, body: &Value) -> Result<Value, Failed> {
     request(port, "POST", path, Some(body), Duration::from_secs(120))
 }
 
+pub fn bytes(port: u16, path: &str) -> Result<Vec<u8>, Failed> {
+    let (status, bytes) = exchange(port, "GET", path, None, Duration::from_secs(30)).map_err(Failed::io)?;
+    if status == 200 { Ok(bytes) } else { Err(Failed { code: status.to_string(), message: String::new() }) }
+}
+
 pub fn request(port: u16, method: &str, path: &str, body: Option<&Value>, wait: Duration) -> Result<Value, Failed> {
     let (status, bytes) = exchange(port, method, path, body, wait).map_err(Failed::io)?;
     let v: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);

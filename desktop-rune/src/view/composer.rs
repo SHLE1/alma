@@ -11,7 +11,7 @@ use crate::theme::*;
 use crate::ui::{Menu, Online, Permission, Place, Ui, project_name};
 
 pub fn above(s: &Ui, t: &'static Theme) -> Vec<El> {
-    let mut out: Vec<El> = error(s, t).into_iter().collect();
+    let mut out: Vec<El> = error(s, t).into_iter().chain(super::status::rows(s, t)).collect();
     out.extend(super::queue::rows(s, t));
     out.extend(s.prompt.as_ref().map(|p| ask(s, t, p)));
     out

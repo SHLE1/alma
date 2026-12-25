@@ -107,6 +107,9 @@ pub struct Pane {
     pub permission_mode: String,
     pub send_queue: Waiting,
     pub scheduled_send: Later,
+    pub usage_limit: Option<Limit>,
+    pub disconnected: Option<Gone>,
+    pub scheduled_resume: Option<Resume>,
 }
 
 /// Messages waiting for the agent to be done.
@@ -132,6 +135,39 @@ pub struct Held {
 pub struct Later {
     pub text: String,
     pub at: f64,
+}
+
+/// The account's allowance is used up.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Limit {
+    pub message: String,
+    pub reset_text: String,
+    pub reset_at: f64,
+}
+
+/// The agent quit and left its shell.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Gone {
+    pub agent: String,
+}
+
+/// When the server has the agent go on.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Resume {
+    pub send_at: f64,
+    pub reason: String,
+}
+
+/// One entry of the agent's own list of what to do.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Todo {
+    pub content: String,
+    pub status: String,
+    pub active_form: String,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
