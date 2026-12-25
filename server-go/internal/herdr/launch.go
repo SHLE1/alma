@@ -69,6 +69,7 @@ type launchState struct {
 type launchReq struct {
 	id, workspace, cwd, agent, agentName, prompt string
 	worktree                                     bool
+	base                                         any // the worktree's base branch, nil for the project's own
 	args                                         []string
 	permissionMode                               string
 	group                                        *ThreadGroup
@@ -117,7 +118,7 @@ func (s *Service) launchSleep(d time.Duration) {
 }
 
 // launchRoute is POST /api/herdr/launch {id, workspace_id, cwd?,
-// worktree?, agent?, agent_name?, args?, prompt}.
+// worktree?, base?, agent?, agent_name?, args?, prompt}.
 func (s *Service) launchRoute(w http.ResponseWriter, r *http.Request, body []byte, over bool) error {
 	b, ok := b88Body(r, body, over)
 	if !ok {
@@ -131,6 +132,7 @@ func (s *Service) launchRoute(w http.ResponseWriter, r *http.Request, body []byt
 		agent:     trimmedStr(b.Val("agent")),
 		agentName: trimmedStr(b.Val("agent_name")),
 		worktree:  b.Val("worktree") == true,
+		base:      b.Val("base"),
 		args:      taskArgs(b.Val("args")),
 	}
 	if rawPerm, has := b.Get("permission_mode"); has && rawPerm != nil {
@@ -232,7 +234,11 @@ func (s *Service) launchSteps(req launchReq) (pane, promptError string, typed, h
 	}
 	if req.worktree {
 		// The worktree's own steps go out under the same id.
-		p.Set("worktree", obj("progress", req.id))
+		wt := obj("progress", req.id)
+		if _, named := req.base.(string); named {
+			wt.Set("base", req.base)
+		}
+		p.Set("worktree", wt)
 	} else {
 		say("open", "")
 	}

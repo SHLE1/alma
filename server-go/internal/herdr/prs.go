@@ -299,6 +299,10 @@ type prCache struct {
 	slots       chan struct{}
 	branches    refsMemo[prBranch]
 
+	// repo names the repository a folder's pull requests are in; nil or "":
+	// gh says (UsePRRepo).
+	repo func(ctx context.Context, cwd string) string
+
 	run   prRun        // tests
 	nowMS func() int64 // tests
 	limit int          // tests
@@ -554,7 +558,7 @@ var (
 )
 
 func (c *prCache) lookup(ctx context.Context, cwd, branch string) (*herdrPR, error) {
-	out, err := c.run(ctx, "gh", []string{"pr", "view", branch, "--json", prFields}, cwd)
+	out, err := c.run(ctx, "gh", c.withRepo(ctx, cwd, "pr", "view", branch, "--json", prFields), cwd)
 	if err == nil {
 		return parsePR(out, branch), nil
 	}
@@ -575,8 +579,9 @@ func (c *prCache) lookup(ctx context.Context, cwd, branch string) (*herdrPR, err
 	return nil, err
 }
 
-// merge is merge: {ok:true} or {ok:false, error}.
-func (c *prCache) merge(ctx context.Context, cwd string, number float64) *jsonx.Object {
+// merge is merge: {ok:true} or {ok:false, error}. way is squash, merge or
+// rebase; "" takes the first the repository allows.
+func (c *prCache) merge(ctx context.Context, cwd string, number float64, way string) *jsonx.Object {
 	c.init()
 	out := jsonx.NewObject()
 	fail := func(msg string) *jsonx.Object {
@@ -593,18 +598,13 @@ func (c *prCache) merge(ctx context.Context, cwd string, number float64) *jsonx.
 	if pr.state != "OPEN" {
 		return fail("PR #" + n + " is already " + strings.ToLower(pr.state) + ".")
 	}
-	method := "--squash"
-	if text, err := c.run(ctx, "gh", []string{"repo", "view", "--json", "squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed"}, cwd); err == nil {
-		if v, err := jsonx.Parse([]byte(text)); err == nil {
-			if repo, ok := jsonx.AsObject(v); ok && repo.Val("squashMergeAllowed") == false {
-				method = "--merge"
-				if repo.Val("mergeCommitAllowed") == false {
-					method = "--rebase"
-				}
-			}
+	if way == "" {
+		way = "squash"
+		if ways := c.mergeWays(ctx, cwd); len(ways) > 0 {
+			way = ways[0].(string)
 		}
 	}
-	_, err := c.run(ctx, "gh", []string{"pr", "merge", n, method}, cwd)
+	_, err := c.run(ctx, "gh", c.withRepo(ctx, cwd, "pr", "merge", n, "--"+way), cwd)
 	c.forget(cwd)
 	if err != nil {
 		msg := "gh pr merge failed"
@@ -670,6 +670,11 @@ func (s *Service) mergePR(w http.ResponseWriter, r *http.Request, body []byte, o
 		rpcError(w, r, http.StatusBadRequest, "bad_request", "pane and number are required")
 		return nil
 	}
+	way, _ := o.Val("method").(string)
+	if way != "" && way != "squash" && way != "merge" && way != "rebase" {
+		rpcError(w, r, http.StatusBadRequest, "bad_request", "method is squash, merge or rebase")
+		return nil
+	}
 	h := s.session(r)
 	a := jsonx.NewObject()
 	a.Set("pane", pane)
@@ -682,6 +687,6 @@ func (s *Service) mergePR(w http.ResponseWriter, r *http.Request, body []byte, o
 		rpcError(w, r, http.StatusNotFound, "not_found", "no folder for this pane")
 		return nil
 	}
-	httpx.JSON(w, r, http.StatusOK, s.prs.merge(h.ctx, cwd, num))
+	httpx.JSON(w, r, http.StatusOK, s.prs.merge(h.ctx, cwd, num, way))
 	return nil
 }

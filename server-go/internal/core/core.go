@@ -45,6 +45,7 @@ type Core struct {
 	rt     *herdr.Runtime
 	leads  *lead.Service
 	swarms *swarm.Service
+	gits   gitState
 
 	mu    sync.Mutex
 	socks map[*socket]bool // the open /ws/herdr sockets
@@ -115,6 +116,7 @@ func New(o Options) *Core {
 	svc.Register(c.reg)
 	c.reg.Handle(http.MethodGet, "/api/health", herdr.Group, false, c.health)
 	c.registerGit()
+	c.registerGitRun()
 	return c
 }
 
