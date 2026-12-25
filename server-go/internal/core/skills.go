@@ -49,6 +49,18 @@ func installSkills(home string, env func(string) string) {
 	}
 }
 
+// writeClaudeSettings has the Claude Code sessions started here say their
+// replies line by line (herdr/live.go).
+func writeClaudeSettings(dir string, port int) error {
+	file := filepath.Join(dir, "claude-settings.json")
+	hook := fmt.Sprintf(`{"hooks":{"MessageDisplay":[{"hooks":[{"type":"http","url":"http://127.0.0.1:%d/api/herdr/live","timeout":2}]}]}}`, port)
+	if err := os.WriteFile(file, []byte(hook+"\n"), 0o600); err != nil {
+		return err
+	}
+	herdr.ClaudeSettings = file
+	return nil
+}
+
 // installCLI puts alma-code in ~/.local/bin: a script that runs this program,
 // wherever the app is now, against this port.
 func installCLI(home string, port int) error {

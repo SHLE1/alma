@@ -133,6 +133,9 @@ func (c *Core) health(w http.ResponseWriter, r *http.Request, _ []byte, _ bool) 
 func (c *Core) Start() {
 	c.rt.Start()
 	home, env := c.o.Runtime.Home, c.o.Runtime.Getenv
+	if err := writeClaudeSettings(c.o.DataDir, c.o.Port); err != nil {
+		log.Printf("[core] claude settings: %v", err)
+	}
 	go func() {
 		if err := installCLI(home, c.o.Port); err != nil {
 			log.Printf("[core] command line: %v", err)

@@ -714,6 +714,9 @@ func (s *CoreSource) startAgent(pane string, p *jsonx.Object) (any, error) {
 			args = append(args, jsonx.ToString(a))
 		}
 	}
+	if kind == "claude" && MachineOf(pane) == "" {
+		args = claudeArgs(args)
+	}
 	if err := s.waitForShellPrompt(pane); err != nil {
 		return nil, err
 	}

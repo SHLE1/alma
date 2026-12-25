@@ -271,3 +271,61 @@ func TestLaunchAgyHeldByTrustQuestion(t *testing.T) {
 		t.Errorf("%d reads\n%s", reads, f.log())
 	}
 }
+
+// A message the agent has no ear for yet (it asks to trust the folder) is
+// kept, and sent once the question is answered and the input box is up.
+func TestLaunchHoldsTheMessageThroughAQuestion(t *testing.T) {
+	sent := make(chan string, 2)
+	f := &launchFake{}
+	f.reply = func(method string, p *jsonx.Object, n int) (any, *RPCError) {
+		switch method {
+		case "tab.create":
+			return tabMade("p9"), nil
+		case "pane.get":
+			v, _ := jsonx.Parse([]byte(`{"pane":{"pane_id":"p9","agent":"claude"}}`))
+			return v, nil
+		case "pane.read":
+			text := "Do you trust this folder?\n\n ❯ No, exit\n   Yes, I trust this folder\n\n Enter to confirm · Esc to cancel"
+			if n > 2 {
+				text = "Welcome"
+			}
+			if n > 3 {
+				text = "Welcome\n────\n❯ \n────\n"
+			}
+			return obj("read", obj("text", text)), nil
+		case "agent.prompt":
+			if n == 1 {
+				return nil, &RPCError{Code: "agent_blocked", Message: "p9 is blocked (permission)"}
+			}
+			sent <- f.log()
+		}
+		return jsonx.NewObject(), nil
+	}
+	reg, _ := launchSetup(t, f)
+	wantJSON(t, routetest.Obj(t, reg, "POST", "/api/herdr/launch", `{"id":"L7","workspace_id":"w1","agent":"claude","prompt":"hi"}`, 200),
+		`{"state":"done","pane_id":"p9","held":true}`)
+	select {
+	case log := <-sent:
+		if got := strings.Count(log, "pane.read"); got != 4 {
+			t.Fatalf("sent after %d looks at the screen\n%s", got, log)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("never sent\n" + f.log())
+	}
+}
+
+// "No, exit": the shell left behind is not written to; the words go back.
+func TestAHeldMessageComesBackWhenTheAgentQuits(t *testing.T) {
+	f := &launchFake{reply: func(method string, p *jsonx.Object, n int) (any, *RPCError) {
+		v, _ := jsonx.Parse([]byte(`{"pane":{"pane_id":"p9"}}`))
+		return v, nil
+	}}
+	_, s := launchSetup(t, f)
+	s.holdPrompt("p9", "p9", "claude", "hi")
+	if len(f.notes) != 1 || f.notes[0] != `{"type":"prompt_unsent","pane_id":"p9","text":"hi","reason":"agent_gone"}` {
+		t.Fatal(f.notes)
+	}
+	if strings.Contains(f.log(), "agent.prompt") {
+		t.Fatal(f.log())
+	}
+}

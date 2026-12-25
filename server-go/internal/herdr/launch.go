@@ -48,6 +48,9 @@ type launchRun struct {
 	// typed: the message is in the agent's box, so the phone does not
 	// hand it back to be sent again.
 	typed bool
+	// held: the agent asks something first; the message goes once that is
+	// answered (hold.go).
+	held bool
 	// failure: no tab was made ({code, message}).
 	failure *jsonx.Object
 }
@@ -70,6 +73,7 @@ type launchReq struct {
 	permissionMode                               string
 	group                                        *ThreadGroup
 }
+
 // launchCall is one call as POST /api/herdr/rpc makes it: its result, or
 // herdr's error (code, message), or the bridge's.
 func (s *Service) launchCall(method string, params *jsonx.Object) (any, *RPCError) {
@@ -203,19 +207,22 @@ func (s *Service) launchAnswer(run *launchRun) *jsonx.Object {
 		o.Set("prompt_error", run.promptError)
 		o.Set("typed", run.typed)
 	}
+	if run.held {
+		o.Set("held", true)
+	}
 	return o
 }
 
 func (s *Service) runLaunch(run *launchRun, req launchReq) {
-	pane, promptError, typed, failure := s.launchSteps(req)
+	pane, promptError, typed, held, failure := s.launchSteps(req)
 	s.launches.mu.Lock()
-	run.pane, run.promptError, run.typed, run.failure = pane, promptError, typed, failure
+	run.pane, run.promptError, run.typed, run.held, run.failure = pane, promptError, typed, held, failure
 	run.at = time.Now()
 	s.launches.mu.Unlock()
 	close(run.done)
 }
 
-func (s *Service) launchSteps(req launchReq) (pane, promptError string, typed bool, failure *jsonx.Object) {
+func (s *Service) launchSteps(req launchReq) (pane, promptError string, typed, held bool, failure *jsonx.Object) {
 	say := func(step, detail string) {
 		s.launchNotify(obj("type", "worktree_progress", "id", req.id, "step", step, "detail", detail))
 	}
@@ -231,11 +238,11 @@ func (s *Service) launchSteps(req launchReq) (pane, promptError string, typed bo
 	}
 	made, e := s.launchCall("tab.create", p)
 	if e != nil {
-		return "", "", false, obj("code", e.Code, "message", e.Message)
+		return "", "", false, false, obj("code", e.Code, "message", e.Message)
 	}
 	pane, _ = firstPaneID(made)
 	if pane == "" {
-		return "", "", false, nil
+		return "", "", false, false, nil
 	}
 	if req.group != nil && s.GroupsChanged != nil {
 		if tid, ok := firstTabID(made); ok && tid != "" {
@@ -266,10 +273,13 @@ func (s *Service) launchSteps(req launchReq) (pane, promptError string, typed bo
 		if req.agent == "agy" && s.launchInputBox(pane) {
 			promptError = AgentAsksFirst
 		} else {
-			promptError, typed = s.launchPrompt(pane, target, req.prompt)
+			promptError, typed, held = s.launchPrompt(pane, target, req.prompt)
+			if held {
+				go s.holdPrompt(pane, target, req.agent, req.prompt)
+			}
 		}
 	}
-	return pane, promptError, typed, nil
+	return pane, promptError, typed, held, nil
 }
 
 // launchStart is the phone's startAndWait(fallbackOnTimeout: false): herdr
@@ -370,8 +380,8 @@ const AgentAsksFirst = "Antigravity asks something before it starts. Answer it, 
 // launchPrompt is the phone's promptStarted: agent.prompt, asked again
 // while the agent is still starting; one herdr never calls ready gets it
 // pasted in and Enter pressed. typed: it is in the agent's box, but Enter
-// may not have reached it.
-func (s *Service) launchPrompt(pane, target, text string) (failed string, typed bool) {
+// may not have reached it. held: it asks something first.
+func (s *Service) launchPrompt(pane, target, text string) (failed string, typed, held bool) {
 	deadline := time.Now().Add(launchPromptSettle)
 	if s.launches.launchSettle > 0 {
 		deadline = time.Now().Add(s.launches.launchSettle)
@@ -379,23 +389,30 @@ func (s *Service) launchPrompt(pane, target, text string) (failed string, typed 
 	for {
 		_, e := s.launchCall("agent.prompt", obj("target", target, "text", text))
 		if e == nil {
-			return "", false
+			return "", false, false
 		}
-		warming := e.Code == "agent_not_ready" || ((e.Code == "unavailable" || e.Code == "") && strings.Contains(e.Message, "still starting"))
+		if askedFirst(e) {
+			return "", false, true
+		}
+		warming := stillWarming(e)
 		if warming && time.Now().Before(deadline) {
 			s.launchSleep(500 * time.Millisecond)
 			continue
 		}
 		if warming || notActiveAgent.MatchString(e.Message) {
 			if _, e := s.launchCall("pane.send_text", obj("pane_id", pane, "text", "\x1b[200~"+text+"\x1b[201~")); e != nil {
-				return e.Message, false
+				return e.Message, false, false
 			}
 			s.launchSleep(150 * time.Millisecond)
 			if _, e := s.launchCall("pane.send_keys", obj("pane_id", pane, "keys", keysOf("enter"))); e != nil {
-				return e.Message, true
+				return e.Message, true, false
 			}
-			return "", false
+			return "", false, false
 		}
-		return e.Message, false
+		return e.Message, false, false
 	}
+}
+
+func stillWarming(e *RPCError) bool {
+	return e.Code == "agent_not_ready" || ((e.Code == "unavailable" || e.Code == "") && strings.Contains(e.Message, "still starting"))
 }

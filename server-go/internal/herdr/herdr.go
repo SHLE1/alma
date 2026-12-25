@@ -116,6 +116,7 @@ type Service struct {
 	groups groupState
 	chat   chatState
 	b88State
+	live     liveState       // POST /api/herdr/live (live.go)
 	launches launchState     // POST /api/herdr/launch (launch.go)
 	prs      prCache         // GET /api/herdr/prs, POST /api/herdr/pr/merge (prs.go)
 	landed   landedCache     // GET /api/herdr/landed (landed.go)
@@ -145,6 +146,7 @@ func (s *Service) Register(r *router.Registry) {
 	if s.RPC != nil {
 		r.Handle(http.MethodPost, "/api/herdr/rpc", Group, true, s.rpc)
 		r.Handle(http.MethodPost, "/api/herdr/launch", Group, true, s.launchRoute)
+		r.Handle(http.MethodPost, "/api/herdr/live", Group, true, s.liveRoute)
 	}
 	if s.MutesChanged != nil {
 		r.Handle(http.MethodGet, "/api/herdr/mutes", Group, false, s.getMutes)
