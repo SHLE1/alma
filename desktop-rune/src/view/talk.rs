@@ -53,7 +53,7 @@ pub fn view(s: &Ui, t: &'static Theme) -> El {
                 row().w_full().px(24.0).pt(over).justify_center().children(e.map(|e| col().grow(1.0).shrink().max_w(WIDTH).child(e)))
             },
         )
-        .virtual_rows_version((&c.pane, c.rev));
+        .virtual_rows_version((&c.pane, c.rev, s.pictures_in()));
     let turn = s.turn().map(|n| row().key("turn").w_full().px(24.0).pt(20.0).justify_center().child(col().grow(1.0).shrink().max_w(WIDTH).child(busy(t, n, s.now()))));
     let area = area.pt(20.0).pb(18.0).scroll(ScrollSpec::stick_bottom()).on_scroll_tail_gap(200.0, |s: &mut Ui, away| s.away = away).child(list).children(turn);
     let down = s.away.then(|| {
