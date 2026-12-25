@@ -14,6 +14,7 @@ import (
 // Per-pane permission tier for interactive coding agents.
 const (
 	PermissionModeAsk    = "ask"
+	PermissionModeEdits  = "edits"
 	PermissionModeAuto   = "auto"
 	PermissionModeBypass = "bypass"
 
@@ -56,13 +57,20 @@ func SupportsAutoMode(agent string) bool {
 	return agent == "claude" || agent == "codex"
 }
 
+// SupportsEditsMode reports whether agent can be started to edit the project's
+// files without asking, and still ask for the rest.
+func SupportsEditsMode(agent string) bool {
+	return agent == "claude" || agent == "codex"
+}
+
 // ParsePermissionModeFor normalizes a permission mode requested for agent:
-// ParsePermissionMode's, and "auto" where the agent has it.
+// ParsePermissionMode's, and "edits" and "auto" where the agent has them.
 func ParsePermissionModeFor(agent, raw string) string {
-	if m := ParseObservedPermissionMode(raw); m != PermissionModeAuto || SupportsAutoMode(agent) {
-		return m
+	m := ParseObservedPermissionMode(raw)
+	if m == PermissionModeAuto && !SupportsAutoMode(agent) || m == PermissionModeEdits && !SupportsEditsMode(agent) {
+		return ""
 	}
-	return ""
+	return m
 }
 
 // ParsePermissionMode normalizes a requested permission mode to "ask" or
@@ -79,11 +87,13 @@ func ParsePermissionMode(raw string) string {
 }
 
 // ParseObservedPermissionMode normalizes an observed pane permission mode to
-// "ask", "auto", or "bypass", returning "" for anything else.
+// "ask", "edits", "auto", or "bypass", returning "" for anything else.
 func ParseObservedPermissionMode(raw string) string {
 	switch strings.ToLower(strings.TrimSpace(raw)) {
 	case PermissionModeAsk:
 		return PermissionModeAsk
+	case PermissionModeEdits:
+		return PermissionModeEdits
 	case PermissionModeAuto:
 		return PermissionModeAuto
 	case PermissionModeBypass:
@@ -105,7 +115,9 @@ func ClaudePermissionModeFromRaw(raw string) string {
 		return PermissionModeBypass
 	case isClaudeAutoMode(v):
 		return PermissionModeAuto
-	case strings.EqualFold(v, "default"), strings.EqualFold(v, "manual"), strings.EqualFold(v, "plan"), strings.EqualFold(v, "acceptEdits"):
+	case isClaudeEditsMode(v):
+		return PermissionModeEdits
+	case strings.EqualFold(v, "default"), strings.EqualFold(v, "manual"), strings.EqualFold(v, "plan"):
 		return PermissionModeAsk
 	default:
 		return ""
@@ -248,6 +260,8 @@ func PermissionModeFromArgs(agent string, args []string) string {
 					return PermissionModeBypass
 				case isClaudeAutoMode(v):
 					mode = PermissionModeAuto
+				case isClaudeEditsMode(v):
+					mode = PermissionModeEdits
 				default:
 					mode = PermissionModeAsk
 				}
@@ -261,6 +275,8 @@ func PermissionModeFromArgs(agent string, args []string) string {
 					return PermissionModeBypass
 				case isClaudeAutoMode(v):
 					mode = PermissionModeAuto
+				case isClaudeEditsMode(v):
+					mode = PermissionModeEdits
 				default:
 					mode = PermissionModeAsk
 				}
@@ -269,6 +285,12 @@ func PermissionModeFromArgs(agent string, args []string) string {
 		return mode
 	case "codex":
 		mode := PermissionModeAsk
+		// A project it may write to is one it edits without asking.
+		sandbox := func(v string) {
+			if mode == PermissionModeAsk && strings.EqualFold(v, "workspace-write") {
+				mode = PermissionModeEdits
+			}
+		}
 		for i := 0; i < len(args); i++ {
 			a := args[i]
 			if a == "--" {
@@ -285,6 +307,9 @@ func PermissionModeFromArgs(agent string, args []string) string {
 				if k == "approval_policy" && strings.EqualFold(v, "never") {
 					return PermissionModeBypass
 				}
+				if k == "sandbox_mode" {
+					sandbox(v)
+				}
 				i += consume - 1
 				continue
 			}
@@ -294,6 +319,17 @@ func PermissionModeFromArgs(agent string, args []string) string {
 				}
 				i++
 				continue
+			}
+			if (a == "-s" || a == "--sandbox") && i+1 < len(args) {
+				sandbox(args[i+1])
+				i++
+				continue
+			}
+			if v, ok := strings.CutPrefix(a, "-s="); ok {
+				sandbox(v)
+			}
+			if v, ok := strings.CutPrefix(a, "--sandbox="); ok {
+				sandbox(v)
 			}
 			if strings.HasPrefix(a, "-a=") {
 				if strings.EqualFold(strings.TrimPrefix(a, "-a="), "never") {
@@ -484,6 +520,10 @@ func isClaudeAutoMode(v string) bool {
 	return strings.EqualFold(v, "auto")
 }
 
+func isClaudeEditsMode(v string) bool {
+	return strings.EqualFold(v, "acceptEdits")
+}
+
 func isAgyBypassMode(v string) bool {
 	return strings.EqualFold(v, "auto")
 }
@@ -540,7 +580,7 @@ func ApplyPermissionMode(agent string, flags []string, mode string) []string {
 			}
 			if a == "--permission-mode" && i+1 < len(flags) {
 				v := flags[i+1]
-				if mode != PermissionModeAsk || isClaudeBypassMode(v) || isClaudeAutoMode(v) {
+				if mode != PermissionModeAsk || isClaudeBypassMode(v) || isClaudeAutoMode(v) || isClaudeEditsMode(v) {
 					i++
 					continue
 				}
@@ -550,7 +590,7 @@ func ApplyPermissionMode(agent string, flags []string, mode string) []string {
 			}
 			if strings.HasPrefix(a, "--permission-mode=") {
 				v := strings.TrimPrefix(a, "--permission-mode=")
-				if mode != PermissionModeAsk || isClaudeBypassMode(v) || isClaudeAutoMode(v) {
+				if mode != PermissionModeAsk || isClaudeBypassMode(v) || isClaudeAutoMode(v) || isClaudeEditsMode(v) {
 					continue
 				}
 			}
@@ -560,12 +600,16 @@ func ApplyPermissionMode(agent string, flags []string, mode string) []string {
 			out = append([]string{"--dangerously-skip-permissions"}, out...)
 		} else if mode == PermissionModeAuto {
 			out = append([]string{"--permission-mode", "auto"}, out...)
+		} else if mode == PermissionModeEdits {
+			out = append([]string{"--permission-mode", "acceptEdits"}, out...)
 		} else if !hasFlag(out, "--permission-mode") {
 			// Its own default may be auto: asked to ask, it is told to.
 			out = append([]string{"--permission-mode", "default"}, out...)
 		}
 		return out
 	case "codex":
+		// What let it edit goes too, when it is to ask.
+		all := mode != PermissionModeAsk || PermissionModeFromArgs(agent, flags) == PermissionModeEdits
 		for i := 0; i < len(flags); i++ {
 			a := flags[i]
 			if a == "--" {
@@ -576,7 +620,7 @@ func ApplyPermissionMode(agent string, flags []string, mode string) []string {
 				continue
 			}
 			if k, v, consume, ok := codexConfigOverride(flags, i); ok {
-				if (mode != PermissionModeAsk && isCodexPermissionConfigKey(k)) ||
+				if (all && isCodexPermissionConfigKey(k)) ||
 					(mode == PermissionModeAsk && k == "approval_policy" && strings.EqualFold(v, "never")) {
 					i += consume - 1
 					continue
@@ -585,7 +629,7 @@ func ApplyPermissionMode(agent string, flags []string, mode string) []string {
 				i += consume - 1
 				continue
 			}
-			if mode != PermissionModeAsk {
+			if all {
 				if a == "--full-auto" || a == "--approve-for-me" {
 					continue
 				}
@@ -623,9 +667,12 @@ func ApplyPermissionMode(agent string, flags []string, mode string) []string {
 			out = append([]string{"--dangerously-bypass-approvals-and-sandbox"}, out...)
 		} else if mode == PermissionModeAuto {
 			out = append([]string{"--approve-for-me"}, out...)
-		} else if !codexPermissionsGiven(out) {
-			// The same for a config.toml that never asks.
+		} else if mode == PermissionModeEdits {
 			out = append([]string{"-a", "on-request", "-s", "workspace-write"}, out...)
+		} else if !codexPermissionsGiven(out) {
+			// The same for a config.toml that never asks. An edit it can't
+			// make in its sandbox is one it asks for.
+			out = append([]string{"-a", "on-request", "-s", "read-only"}, out...)
 		}
 		return out
 	case "agy":

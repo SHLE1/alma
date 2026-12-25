@@ -609,6 +609,9 @@ func (s *Service) ServeChat(ctx context.Context, pane, from string, conn ChatCon
 		return
 	}
 	defer c.Stop()
+	ctx, done := context.WithCancel(ctx)
+	defer done()
+	go c.followCodex(ctx)
 	t := time.NewTicker(streamPollMS * time.Millisecond)
 	defer t.Stop()
 	for {

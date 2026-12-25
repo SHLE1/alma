@@ -292,7 +292,8 @@ impl Chat {
         });
         if let Some((id, text)) = &self.live {
             let key = format!("live-{id}");
-            let own = items.iter().rev().find(|i| i.kind == Kind::Assistant && i.text.trim().starts_with(text.trim()));
+            // An earlier turn's reply may begin the same.
+            let own = items.iter().rev().take_while(|i| !i.said()).find(|i| i.kind == Kind::Assistant && i.text.trim().starts_with(text.trim()));
             if let Some(i) = own {
                 keys.entry(i.id.clone()).or_insert(key);
                 self.live = None;

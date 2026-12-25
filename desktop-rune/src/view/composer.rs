@@ -256,6 +256,7 @@ const TextStyle11: rune::tok::TextStyle = rune::tok::TextStyle::new(11.0, 400.0)
 fn mode_icon(m: Permission) -> &'static Icon {
     match m {
         Permission::Ask => &icons::SHIELD,
+        Permission::Edits => &icons::PENCIL,
         Permission::Auto => &icons::HALF,
         Permission::Bypass => &icons::OPEN,
     }
