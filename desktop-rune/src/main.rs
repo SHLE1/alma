@@ -16,6 +16,8 @@ mod theme;
 mod ui;
 mod view;
 
+use std::time::Duration;
+
 use rune::{App, AppSpec, Chrome, Titlebar};
 
 use link::Link;
@@ -38,7 +40,9 @@ fn main() {
     let app = App::new(spec)
         .titlebar(Titlebar::new(view::BAR))
         .chrome(Chrome { full_size_content: true, traffic_lights: Some((18.0, 19.0)), drag_regions: true })
-        .on_key_capture(Ui::shortcut);
+        .on_key_capture(Ui::shortcut)
+        .on_visibility(|s: &mut Ui, seen, _| s.seen(seen))
+        .release_gpu_when_minimized(Duration::from_secs(30));
     let handle = app.handle();
     app.on_ready(move |_| {
         // After the first frame, and never for a picture of a scene.

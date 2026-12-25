@@ -44,6 +44,8 @@ jobs:
           curl -sf http://127.0.0.1:23011/api/health
           sleep 5
           ps -o pid,rss,comm -ax | grep -i 'alma' | grep -v grep
+          # What Activity Monitor calls Memory; ps counts shared pages too.
+          for p in $(pgrep -x alma) $(pgrep -x alma-core); do footprint -p "$p" | head -4 || true; done
           kill $app
       - uses: actions/upload-artifact@v4
         with:

@@ -484,12 +484,7 @@ impl Ui {
     // What the person does.
 
     fn leave(&mut self) {
-        if let Some(w) = self.watching.take() {
-            w.stop();
-        }
-        if let Some(w) = self.screen_watch.take() {
-            w.stop();
-        }
+        self.unwatch();
         self.prompt = None;
         self.picked.clear();
         self.suggestion.clear();
@@ -571,6 +566,28 @@ impl Ui {
             (Some(s), _) => s.resize(size.0, size.1),
             (None, Some(l)) => self.screen_watch = Some(l.watch_screen(&self.sel, size.0, size.1)),
             _ => {}
+        }
+    }
+
+    /// Out of sight, a conversation or an agent's screen has no reader: its
+    /// feed stops, and starts again when the window shows.
+    pub fn seen(&mut self, seen: bool) {
+        if !seen {
+            self.unwatch();
+            return;
+        }
+        let Some(l) = &self.link else { return };
+        let (cols, rows) = self.term.size;
+        match self.place {
+            Place::Chat if self.watching.is_none() => self.watching = Some(l.watch_chat(&self.sel)),
+            Place::Term if self.screen_watch.is_none() && cols > 0 => self.screen_watch = Some(l.watch_screen(&self.sel, cols, rows)),
+            _ => {}
+        }
+    }
+
+    fn unwatch(&mut self) {
+        for w in [self.watching.take(), self.screen_watch.take()].into_iter().flatten() {
+            w.stop();
         }
     }
 
