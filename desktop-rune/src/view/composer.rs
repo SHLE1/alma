@@ -7,7 +7,7 @@ use rune::{Align, El, ScrollSpec, Icon, Side, SurfaceFit, Tx, col, el, icon, row
 use super::{Pad, agent_item, item, menu, toggle_menu};
 use crate::chat::{Body, Step};
 use crate::icons;
-use crate::model::{AgentStatus, Prompt, agent_name};
+use crate::model::{AgentStatus, Prompt};
 use crate::notes::Note;
 use crate::theme::*;
 use crate::ui::{Menu, Online, Permission, Place, Shot, Ui, project_name};
@@ -244,12 +244,9 @@ pub fn view(s: &Ui, t: &'static Theme) -> El {
         bar = bar.child(row().mr(6.0).child(super::keycap(t, "Tab")));
     }
     if !agent.is_empty() {
-        let c = chip(t, "agent", Some(icons::logo(t, agent, 16.0)), agent_name(agent), new);
-        bar = bar.child(if new { c.on_press(|s: &mut Ui| toggle_menu(s, Menu::Agent)) } else { c });
-    }
-    if !s.models.list.is_empty() {
-        let c = chip(t, "model", None, &super::model::name(s), !working);
-        bar = bar.child(if working { c } else { c.on_press(|s: &mut Ui| toggle_menu(s, Menu::Model)) });
+        let c = chip(t, "model", Some(icons::logo(t, agent, 16.0)), &super::model::name(s), false);
+        let some = !s.models.list.is_empty() || (new && s.installed.len() > 1);
+        bar = bar.child(if some && !working { c.hover(t.hover).press(t.hover).on_press(|s: &mut Ui| toggle_menu(s, Menu::Model)) } else { c });
     }
     // The one thing here in full contrast.
     let round = |key: &'static str, i: &'static Icon, name: &'static str, on: bool| {
@@ -394,7 +391,6 @@ fn mode_icon(m: Permission) -> &'static Icon {
 }
 
 fn chip(t: &'static Theme, key: &'static str, i: Option<El>, name: &str, more: bool) -> El {
-    let bare = i.is_none();
     let mut e = row().key(key).h(28.0).px(8.0).gap(6.0).center_y().radius(8.0).children(i);
     if !name.is_empty() {
         e = e.child(text(name).font(super::TextStyleExt::regular(if key == "permission" { 12.0 } else { 13.0 })).color(if key == "permission" { t.mute } else { t.sub }).max_w(180.0).truncate());
@@ -402,7 +398,7 @@ fn chip(t: &'static Theme, key: &'static str, i: Option<El>, name: &str, more: b
     if more {
         e = e.child(icon(&icons::DOWN, 12.0).color(t.mute));
     }
-    if more || bare { e.hover(t.hover).press(t.hover) } else { e }
+    if more { e.hover(t.hover).press(t.hover) } else { e }
 }
 
 fn menus(s: &Ui, t: &'static Theme, new: bool, agent: &str) -> Option<El> {
@@ -431,17 +427,6 @@ fn menus(s: &Ui, t: &'static Theme, new: bool, agent: &str) -> Option<El> {
             }))
         }
         Menu::Later => super::queue::times(s, t),
-        Menu::Agent => up("agent", 160.0).children(s.installed.iter().map(|a| {
-            let pick = a.clone();
-            agent_item(t, format!("use-{a}"), a, *a == s.fresh.agent).on_press(move |s: &mut Ui| {
-                s.fresh.agent = pick.clone();
-                s.load_models();
-                if !s.fresh.mode.fits(&pick) {
-                    s.fresh.mode = Permission::Ask;
-                }
-                s.menu = None;
-            })
-        })),
         Menu::Project => menu(t, "project", Side::Bottom, Align::Center, 240.0)
             .children(s.snap.workspaces.iter().map(|w| {
                 let id = w.workspace_id.clone();

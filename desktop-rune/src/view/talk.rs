@@ -15,15 +15,14 @@ use crate::theme::*;
 use crate::ui::{Place, SIDE, Ui, matches};
 
 const WIDTH: f32 = 720.0;
-const SAME: f32 = 16.0;
+const SAME: f32 = 12.0;
 
 /// The room between two rows, held by the lower one: what the person said
 /// stands apart, and an answer reads as one stretch.
 fn space(over: &Body, under: &Body) -> f32 {
     match (over, under) {
         (Body::User { .. }, _) | (_, Body::User { .. }) => 32.0,
-        (Body::Text { .. }, Body::Text { .. }) => SAME,
-        (Body::Text { .. }, _) | (_, Body::Text { .. }) => 20.0,
+        (Body::Text { .. }, _) | (_, Body::Text { .. }) => 16.0,
         _ => SAME,
     }
 }
@@ -234,9 +233,16 @@ pub fn prose(t: &Theme) -> MarkdownStyle {
         .heading_font(1, TextStyle::new(20.0, 600.0).lh(28.0))
         .heading_font(2, TextStyle::new(17.0, 600.0).lh(26.0))
         .heading_font(3, TextStyle::new(15.0, 600.0).lh(24.0))
-        .heading_margin(1, 28.0, 8.0)
-        .heading_margin(2, 26.0, 6.0)
-        .heading_margin(3, 22.0, 4.0)
+        // One step between blocks, half of it between items, two over a heading.
+        .paragraph_margin(0.0, 14.0)
+        .list(26.0, 6.0)
+        .list_margin(0.0, 14.0)
+        .code_margin(14.0, 18.0)
+        .quote_margin(14.0, 14.0)
+        .rule_margin(24.0, 24.0)
+        .heading_margin(1, 32.0, 10.0)
+        .heading_margin(2, 28.0, 8.0)
+        .heading_margin(3, 24.0, 6.0)
         .selection(t.select)
 }
 

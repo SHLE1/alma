@@ -3,6 +3,15 @@
 use super::*;
 
 impl Ui {
+    /// The agent a new session is for. Its models come after it.
+    pub fn use_agent(&mut self, agent: &str) {
+        self.fresh.agent = agent.to_owned();
+        self.load_models();
+        if !self.fresh.mode.fits(agent) {
+            self.fresh.mode = Permission::Ask;
+        }
+    }
+
     /// ↑ in an empty composer brings back what was sent, ↓ goes on to newer.
     pub(super) fn recall(&mut self, older: bool) -> bool {
         if self.place != Place::Chat || self.editing().is_some() {

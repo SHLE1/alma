@@ -143,5 +143,5 @@ pub const SMALL: TextStyle = TextStyle::new(12.0, 400.0);
 pub const LABEL: TextStyle = TextStyle::new(12.0, 500.0);
 pub const TINY: TextStyle = TextStyle::new(8.0, 700.0);
 /// Text to be read, not scanned.
-pub const PROSE: TextStyle = TextStyle { line_height: 25.0, ..TextStyle::new(15.0, 400.0) };
+pub const PROSE: TextStyle = TextStyle { line_height: 26.0, ..TextStyle::new(15.0, 400.0) };
 pub const CODE: TextStyle = TextStyle { line_height: 19.0, family: Family::SystemMono, ..TextStyle::new(12.5, 400.0) };

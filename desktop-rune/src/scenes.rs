@@ -18,12 +18,17 @@ pub const ALL: &[(&str, fn(&mut Ui))] = &[
     ("chat", chat),
     ("busy", busy),
     ("work-open", work_open),
+    ("long", long),
     ("question", question),
     ("terminal", terminal),
     ("suggestion", suggestion),
     ("permission", permission),
     ("model", model),
     ("new", new),
+    ("new-model", |s| {
+        new(s);
+        s.menu = Some(Menu::Model);
+    }),
     ("new-project", new_project),
     ("add-menu", add_menu),
     ("slash", slash),
@@ -188,6 +193,25 @@ fn busy(s: &mut Ui) {
     s.chat.toggle("t1");
     s.away = true;
     s.chat.set_live("m".into(), "一个中继服务：手机和电脑都连它，它在两边之间转发消息。\n\n- `cmd/relay` 是入口\n- `internal/relay` 管".into());
+}
+
+/// Every kind of block a reply has, one after another.
+fn long(s: &mut Ui) {
+    open(
+        s,
+        "3",
+        json!([
+            {"id": "u", "kind": "user", "text": "错误提示现在有三种写法，看看怎么统一，先说方案再动手。"},
+            {"id": "a0", "kind": "assistant", "text": "我先看看现有的写法。"},
+            tool("t1", "Grep", "toast\\.", ""),
+            tool("t2", "Read", "internal/ui/toast.go", "package ui"),
+            {"id": "a1", "kind": "assistant", "text": "## 现状\n\n三种写法都在 `internal/ui` 里，区别只在有没有写日志。界面上看到的文字是一样的，但出错之后只有第一种能在日志里查到原因，另外两种查不到。\n\n1. `toast.Error` 会写日志，用在 12 处\n2. `dialogs.ShowError` 不写日志，用在 5 处，其中 `settings.go` 里的两处会在保存失败时连续弹出两次\n3. 直接拼字符串，用在 3 处\n\n### 方案\n\n全部换成第一种，空消息也给一句兜底：\n\n```go\nfunc Error(msg string) {\n\tif msg == \"\" {\n\t\tmsg = i18n.T(\"unknown\")\n\t}\n\tlog.Print(msg)\n}\n```\n\n这样旧的两个函数就能删掉。\n\n> 保存失败弹两次的问题也会一起消失。"},
+            {"id": "u2", "kind": "user", "text": "可以，改吧"},
+            tool("t3", "Edit", "internal/ui/toast.go", ""),
+            tool("t4", "Bash", "go test ./internal/ui", "ok"),
+            {"id": "a2", "kind": "assistant", "text": "改好了，测试全部通过。\n\n| 文件 | 改动 |\n| --- | --- |\n| `toast.go` | 加兜底文字 |\n| `dialogs.go` | 删掉旧函数 |\n\n还没有提交。"},
+        ]),
+    );
 }
 
 fn work_open(s: &mut Ui) {

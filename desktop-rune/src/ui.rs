@@ -70,7 +70,6 @@ pub enum Menu {
     Add,
     Mode,
     Model,
-    Agent,
     Project,
     Handoff,
     /// What there is to do in the repository, and which branch gets it.
