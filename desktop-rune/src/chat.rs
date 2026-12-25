@@ -7,7 +7,10 @@
 
 use std::collections::{HashMap, HashSet};
 
-use crate::model::{Item, Kind, Page, Queued, Tool};
+use serde_json::Value;
+
+use crate::agents::Pick;
+use crate::model::{Item, Kind, Page, Queued, Tool, read};
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub enum Load {
@@ -49,6 +52,11 @@ pub struct Chat {
     /// A reply being written, by its own id: the transcript has it later, and
     /// then its item takes the row over.
     live: Option<(String, String)>,
+    /// What its last reply came from, and what was asked for since.
+    pub on: Pick,
+    pub asked: Pick,
+    /// How many tokens the agent holds.
+    pub context: u64,
     /// Row identity of user items this window sent, by item id.
     keys: HashMap<String, String>,
     sends: u64,
@@ -151,6 +159,15 @@ impl Chat {
     pub fn unsend(&mut self, key: &str) {
         self.sent.retain(|s| s.key != key);
         self.settle();
+    }
+
+    pub fn set_on(&mut self, v: &Value) {
+        let on: Pick = read(v.clone()).unwrap_or_default();
+        if on != self.on {
+            self.on = on;
+            self.asked = Pick::default();
+        }
+        self.context = v.get("contextTokens").and_then(Value::as_u64).unwrap_or_default();
     }
 
     /// A message that never reached the agent.

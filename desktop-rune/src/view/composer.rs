@@ -146,6 +146,10 @@ pub fn view(s: &Ui, t: &'static Theme) -> El {
         let c = chip(t, "agent", Some(icons::agent(agent)), agent_name(agent), new);
         bar = bar.child(if new { c.on_press(|s: &mut Ui| toggle_menu(s, Menu::Agent)) } else { c });
     }
+    if !s.models.list.is_empty() {
+        let c = chip(t, "model", None, &super::model::name(s), !working);
+        bar = bar.child(if working { c } else { c.on_press(|s: &mut Ui| toggle_menu(s, Menu::Model)) });
+    }
     // Before the projects are in, there is none to ask for.
     if new && s.online != Online::Starting {
         let name = s.workspace(&s.fresh.workspace).map_or("添加项目", project_name);
@@ -237,6 +241,7 @@ fn menus(s: &Ui, t: &'static Theme, new: bool, agent: &str) -> Option<El> {
             let pick = a.clone();
             item(t, format!("use-{a}"), icons::agent(a), agent_name(a), *a == s.fresh.agent).on_press(move |s: &mut Ui| {
                 s.fresh.agent = pick.clone();
+                s.load_models();
                 if !s.fresh.mode.fits(&pick) {
                     s.fresh.mode = Permission::Ask;
                 }
@@ -248,6 +253,7 @@ fn menus(s: &Ui, t: &'static Theme, new: bool, agent: &str) -> Option<El> {
                 let id = w.workspace_id.clone();
                 item(t, format!("in-{id}"), &icons::FOLDER, project_name(w), id == s.fresh.workspace).on_press(move |s: &mut Ui| {
                     s.fresh.workspace = id.clone();
+                    s.load_models();
                     s.menu = None;
                 })
             }))
@@ -258,6 +264,7 @@ fn menus(s: &Ui, t: &'static Theme, new: bool, agent: &str) -> Option<El> {
                 Permission::ALL.into_iter().filter(|m| m.fits(agent)).map(|m| item(t, m.wire(), mode_icon(m), m.name(), m == now).on_press(move |s: &mut Ui| s.set_mode(m))),
             )
         }
+        Menu::Model => super::model::picker(s, t),
         Menu::Session => return None,
     })
 }

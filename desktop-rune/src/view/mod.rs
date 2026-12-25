@@ -1,6 +1,7 @@
 //! The window, drawn from `Ui`.
 
 mod composer;
+mod model;
 mod panel;
 mod settings;
 mod side;

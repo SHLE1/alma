@@ -60,6 +60,10 @@ impl Ui {
         if self.fresh.agent != "pi" {
             body["permission_mode"] = self.fresh.mode.wire().into();
         }
+        let args = self.fresh.picks.get(&self.fresh.agent).map(|p| self.models.args(p)).unwrap_or_default();
+        if !args.is_empty() {
+            body["args"] = args.into();
+        }
         if let Some(w) = self.workspace(&self.fresh.workspace).filter(|w| !w.folder.is_empty()) {
             body["cwd"] = w.folder.clone().into();
         }
@@ -111,6 +115,7 @@ impl Ui {
         let words = self.drafts.remove(&self.sel);
         self.drafts.extend(words.map(|d| (pane.clone(), d)));
         self.chat.pane.clone_from(&pane);
+        self.chat.asked = self.fresh.picks.get(self.agent()).cloned().unwrap_or_default();
         self.sel = pane;
         if self.place == Place::Chat {
             self.watching = self.link.as_ref().map(|l| l.watch_chat(&self.sel));

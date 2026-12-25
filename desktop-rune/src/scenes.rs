@@ -19,6 +19,7 @@ pub const ALL: &[(&str, fn(&mut Ui))] = &[
     ("terminal", terminal),
     ("suggestion", suggestion),
     ("permission", permission),
+    ("model", model),
     ("new", new),
     ("new-project", new_project),
     ("add-menu", add_menu),
@@ -68,6 +69,11 @@ fn base(s: &mut Ui) {
         {"id": "y", "title": "压缩日志", "cwd": "/src/relay", "archived_at": NOW - 3000.0 * MIN},
     ]}));
     s.installed = ["claude", "codex", "pi"].map(String::from).to_vec();
+    s.models = crate::agents::Models::read(&json!({
+        "models": [{"id": "opus", "label": "Opus"}, {"id": "sonnet", "label": "Sonnet"}, {"id": "haiku", "label": "Haiku"}, {"id": "opusplan", "label": "Opus Plan Mode"}, {"id": "sonnet[1m]", "label": "Sonnet (1M context)"}],
+        "efforts": ["low", "medium", "high", "xhigh", "max"],
+        "current": {"model": "opus", "effort": "high"},
+    }));
     s.fresh.agent = "claude".into();
     s.fresh.workspace = "a".into();
     s.online = Online::On;
@@ -160,6 +166,12 @@ fn permission(s: &mut Ui) {
 
 fn new(s: &mut Ui) {
     base(s);
+}
+
+fn model(s: &mut Ui) {
+    suggestion(s);
+    s.chat.set_on(&json!({"model": "claude-opus-5-6", "effort": "medium", "contextTokens": 45_200}));
+    s.menu = Some(Menu::Model);
 }
 
 fn new_project(s: &mut Ui) {

@@ -7,6 +7,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use rune::{FileDialogOptions, GridRow, Key, KeyEvent, TextEdit, Tx};
 use serde_json::{Value, json};
 
+use crate::agents::{Models, Pick};
 use crate::ansi;
 use crate::chat::{Chat, Load, Turn};
 use crate::link::{self, Link, Watch};
@@ -17,6 +18,7 @@ use crate::theme::TERM;
 mod compose;
 mod files;
 mod keys;
+mod models;
 mod session;
 
 pub use keys::Input;
@@ -45,6 +47,7 @@ pub enum Place {
 pub enum Menu {
     Add,
     Mode,
+    Model,
     Agent,
     Project,
     Handoff,
@@ -135,6 +138,8 @@ pub struct Fresh {
     pub agent: String,
     pub workspace: String,
     pub mode: Permission,
+    /// The model chosen for each agent.
+    pub picks: HashMap<String, Pick>,
     pub busy: bool,
 }
 
@@ -154,6 +159,9 @@ pub struct Ui {
     pub pins: Vec<String>,
     pub archived: Vec<Archived>,
     pub installed: Vec<String>,
+    /// What the agent on screen can be on, and whose this is: agent, folder.
+    pub models: Models,
+    models_of: (String, String),
 
     pub place: Place,
     pub sel: String,
@@ -347,6 +355,7 @@ impl Ui {
                 if !s.installed.contains(&s.fresh.agent) {
                     s.fresh.agent = ["claude", "codex", "pi"].iter().map(|a| (*a).to_owned()).find(|a| s.installed.contains(a)).unwrap_or_default();
                 }
+                s.load_models();
             }
         });
         l.get("/api/herdr/pins".into(), |s, r, _| {
@@ -451,6 +460,7 @@ impl Ui {
             self.fresh.workspace = self.snap.workspaces.first().map(|w| w.workspace_id.clone()).unwrap_or_default();
         }
         self.settled();
+        self.load_models();
         let after = self.pane(&self.sel).map(|p| (p.agent_status, p.blocked_kind.clone()));
         if self.starting.is_some() {
             return true;
@@ -593,6 +603,7 @@ impl Ui {
         } else {
             self.show_chat(tx);
         }
+        self.load_models();
         self.ask_pending();
         self.load_children();
     }
@@ -671,6 +682,7 @@ impl Ui {
         if to == Place::New {
             tx.focus_when_shown("composer", false);
         }
+        self.load_models();
     }
 
     pub fn older(&mut self) {
