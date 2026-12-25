@@ -11,6 +11,16 @@ impl Ui {
         if self.place == Place::New {
             return self.launch(text, tx);
         }
+        // No pane to send to yet: what is written stays.
+        if self.starting.is_some() && self.current().is_none() {
+            return;
+        }
+        if self.save_edit(&text) {
+            return;
+        }
+        if self.waits() {
+            return self.enqueue(text);
+        }
         let (Some(l), pane) = (self.link.clone(), self.sel.clone()) else { return };
         self.draft().clear();
         self.suggestion.clear();
@@ -143,6 +153,7 @@ impl Ui {
     /// Esc to the agent, as its own terminal takes it.
     pub fn stop(&mut self) {
         self.key("esc");
+        self.stopped();
     }
 
     pub(super) fn key(&self, key: &str) {

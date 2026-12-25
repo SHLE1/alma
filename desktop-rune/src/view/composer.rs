@@ -2,7 +2,7 @@
 
 use std::borrow::Cow;
 
-use rune::{Align, El, Icon, Key, Side, Tx, col, el, icon, row, text, text_input};
+use rune::{Align, El, Icon, Side, Tx, col, el, icon, row, text, text_input};
 
 use super::{item, menu, toggle_menu};
 use crate::icons;
@@ -12,19 +12,7 @@ use crate::ui::{Menu, Online, Permission, Place, Ui, project_name};
 
 pub fn above(s: &Ui, t: &'static Theme) -> Vec<El> {
     let mut out: Vec<El> = error(s, t).into_iter().chain(super::status::rows(s, t)).collect();
-    out.extend(s.chat.queued.iter().map(|q| {
-        row()
-            .key(format!("queued-{}", q.id))
-            .w_full()
-            .px(14.0)
-            .py(8.0)
-            .gap(8.0)
-            .center_y()
-            .radius(12.0)
-            .fill(t.code)
-            .child(text(q.text.lines().next().unwrap_or_default()).font(BODY).color(t.sub).grow(1.0).truncate())
-            .child(text("排队").font(SMALL).color(t.mute))
-    }));
+    out.extend(super::queue::rows(s, t));
     out.extend(s.prompt.as_ref().map(|p| ask(s, t, p)));
     out
 }
@@ -137,8 +125,9 @@ pub fn view(s: &Ui, t: &'static Theme) -> El {
         .label("消息")
         .placeholder(if hint { s.suggestion.as_str() } else { "输入消息" }, t.mute)
         .on_edit(Ui::draft)
+        .on_input_change(|s: &mut Ui, _| s.typing())
         .on_submit(|s: &mut Ui, tx| s.send(tx))
-        .on_input_key(|s: &mut Ui, k, tx| k.key == Key::Tab && !k.mods.shift && s.take_suggestion(tx));
+        .on_input_key(Ui::compose_key);
     let mut bar = row().w_full().center_y().ml(-8.0);
     bar = bar.child(chip(t, "add", None, "", false).label("添加").child(icon(&icons::PLUS, 16.0).color(t.sub)).on_press(|s: &mut Ui| toggle_menu(s, Menu::Add)));
     let agent = s.agent();
@@ -171,6 +160,8 @@ pub fn view(s: &Ui, t: &'static Theme) -> El {
     // While the agent works an empty box can only stop it; words queue.
     bar = bar.child(if working && blank {
         round("stop", &icons::STOP, "停止", false).on_press(Ui::stop)
+    } else if s.editing().is_some() {
+        round("save", &icons::CHECK, "保存", !blank).disabled(blank).on_press(|s: &mut Ui, tx: &mut Tx| s.send(tx))
     } else {
         round("send", &icons::UP, "发送", !blank && !s.fresh.busy).disabled(blank || s.fresh.busy).on_press(|s: &mut Ui, tx: &mut Tx| s.send(tx))
     });
@@ -188,7 +179,7 @@ pub fn view(s: &Ui, t: &'static Theme) -> El {
         .on_drop_files(|s: &mut Ui, files, tx| s.add_files(files, tx))
         .child(field)
         .child(bar);
-    e = e.children(menus(s, t, new, agent));
+    e = e.children(menus(s, t, new, agent)).children(super::complete::view(s, t));
     e
 }
 
@@ -228,7 +219,12 @@ fn menus(s: &Ui, t: &'static Theme, new: bool, agent: &str) -> Option<El> {
             if !new {
                 m = m.child(item(t, "handoff", &icons::SWAP, "交接", false).on_press(|s: &mut Ui| s.menu = Some(Menu::Handoff)));
             }
-            m.child(item(t, "swarm", &icons::BOARD, "蜂群", false).on_press(|s: &mut Ui, tx: &mut Tx| s.use_skill("alma-code-swarm", tx)))
+            m = m.child(item(t, "swarm", &icons::BOARD, "蜂群", false).on_press(|s: &mut Ui, tx: &mut Tx| s.use_skill("alma-code-swarm", tx)));
+            if !new {
+                let on = !s.drafts.get(s.draft_key()).is_none_or(|d| d.text.trim().is_empty()) && s.editing().is_none() && s.current().is_some_and(|p| p.scheduled_send.text.is_empty());
+                m = m.child(row().h(8.0)).child(item(t, "later", &icons::CLOCK, "定时发送", false).opacity(if on { 1.0 } else { 0.4 }).disabled(!on).on_press(|s: &mut Ui, tx: &mut Tx| s.open_later(tx)));
+            }
+            m
         }
         Menu::Handoff => {
             let to = s.installed.iter().filter(|a| *a != agent);
@@ -237,6 +233,7 @@ fn menus(s: &Ui, t: &'static Theme, new: bool, agent: &str) -> Option<El> {
                 item(t, format!("to-{a}"), icons::agent(a), agent_name(a), false).on_press(move |s: &mut Ui| s.handoff(&to))
             }))
         }
+        Menu::Later => super::queue::times(s, t),
         Menu::Agent => up("agent", 160.0).children(s.installed.iter().map(|a| {
             let pick = a.clone();
             item(t, format!("use-{a}"), icons::agent(a), agent_name(a), *a == s.fresh.agent).on_press(move |s: &mut Ui| {

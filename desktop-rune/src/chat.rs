@@ -153,7 +153,7 @@ impl Chat {
     pub fn send(&mut self, text: &str, now: f64) -> String {
         self.sends += 1;
         let key = format!("sent-{}", self.sends);
-        let after = self.items.iter().rev().find(|i| i.kind == Kind::User).map(|i| i.id.clone());
+        let after = self.items.iter().rev().find(|i| i.said()).map(|i| i.id.clone());
         self.sent.push(Sent { key: key.clone(), text: text.to_owned(), at: now, after });
         self.settle();
         key
@@ -186,7 +186,7 @@ impl Chat {
 
     /// The turn that runs, when one does: from the message that began it.
     pub fn turn(&self) -> Turn {
-        let last = self.items.iter().rposition(|i| i.kind == Kind::User && i.command != "output");
+        let last = self.items.iter().rposition(Item::said);
         let since = self.sent.last().map(|s| s.at).or_else(|| self.items.get(last?)?.at());
         let done = &self.items[last.map_or(0, |n| n + 1)..];
         Turn {
@@ -228,7 +228,7 @@ impl Chat {
         let (items, keys, queued) = (&self.items, &mut self.keys, &self.queued);
         self.sent.retain(|s| {
             let from = s.after.as_ref().and_then(|a| items.iter().position(|i| i.id == *a)).map_or(0, |n| n + 1);
-            let own = items[from..].iter().find(|i| i.kind == Kind::User && !keys.contains_key(&i.id) && same(&i.text, &s.text));
+            let own = items[from..].iter().find(|i| i.said() && !keys.contains_key(&i.id) && same(&i.text, &s.text));
             if let Some(i) = own {
                 keys.insert(i.id.clone(), s.key.clone());
                 return false;
@@ -263,8 +263,7 @@ impl Chat {
                     out.push(Row {
                         key,
                         body: match i.kind {
-                            Kind::User if i.command == "output" => Body::Note(text),
-                            Kind::User => Body::User { text, images: i.images.iter().filter_map(|v| v.get("url")?.as_str().map(str::to_owned)).collect() },
+                            _ if i.said() => Body::User { text, images: i.images.iter().filter_map(|v| v.get("url")?.as_str().map(str::to_owned)).collect() },
                             Kind::Assistant => Body::Text { text, streaming: i.streaming },
                             _ => Body::Note(text),
                         },
@@ -433,6 +432,16 @@ mod tests {
         assert!(c.sent.is_empty());
         c.replace(page(vec![user("u1", "继续"), says("a1", "好"), user("u2", "继续"), says("a2", "在做")], 0, 20));
         assert_eq!(keys(&c), ["u1", "a1", &k, "a2"], "and keeps it through a reload");
+    }
+
+    #[test]
+    fn a_command_sent_is_a_message_of_mine() {
+        let mut c = Chat::new("p");
+        c.replace(page(vec![says("a1", "好")], 0, 10));
+        let k = c.send("/deploy", 0.0);
+        c.upsert(vec![Item { kind: Kind::Notice, command: "input".into(), ..user("n1", "/deploy") }, says("a2", "好了")], 12);
+        assert_eq!(keys(&c), ["a1", &k, "a2"]);
+        assert!(matches!(&c.rows[1].body, Body::User { text, .. } if text == "/deploy"));
     }
 
     #[test]

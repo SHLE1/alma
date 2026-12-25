@@ -108,6 +108,8 @@ pub struct Pane {
     pub usage_limit: Option<Limit>,
     pub disconnected: Option<Gone>,
     pub scheduled_resume: Option<Resume>,
+    pub send_queue: Waiting,
+    pub scheduled_send: Later,
 }
 
 /// The account's allowance is used up.
@@ -141,6 +143,31 @@ pub struct Todo {
     pub content: String,
     pub status: String,
     pub active_form: String,
+}
+
+/// Messages waiting for the agent to be done.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Waiting {
+    pub items: Vec<Held>,
+    /// None goes until the agent has worked again: it was stopped.
+    pub held: bool,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Held {
+    pub id: String,
+    pub text: String,
+    pub editing: bool,
+}
+
+/// The message waiting for a time; none when its text is empty.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Later {
+    pub text: String,
+    pub at: f64,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
@@ -210,6 +237,11 @@ pub struct Item {
 }
 
 impl Item {
+    /// Something the person sent. A command is a notice to the server.
+    pub fn said(&self) -> bool {
+        self.kind == Kind::User && self.command != "output" || self.command == "input"
+    }
+
     /// `time` in milliseconds since the epoch.
     pub fn at(&self) -> Option<f64> {
         let n = |r: std::ops::Range<usize>| self.time.get(r)?.parse::<i64>().ok();

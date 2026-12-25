@@ -41,6 +41,8 @@ type HubListenerParts struct {
 	Sources *PaneSources
 	// Resume is the auto-resume scheduler; working panes cancel any armed send.
 	Resume *ResumeScheduler
+	// Queue holds the messages waiting for an agent at work.
+	Queue *SendQueue
 	// OnHerdrState runs when the hub reports its online state.
 	OnHerdrState func(online bool)
 	// Now is Date.now (nil: the clock).
@@ -64,6 +66,11 @@ func (p HubListenerParts) Handle(msg *jsonx.Object) {
 		}
 		if p.Status != nil {
 			p.Status.Changed(change)
+		}
+		if p.Queue != nil {
+			pid, _ := change.Val("pane_id").(string)
+			to, _ := change.Val("to").(string)
+			p.Queue.Status(pid, to)
 		}
 		if p.Resume != nil && change.Val("to") == "working" {
 			if pid, ok := change.Val("pane_id").(string); ok && pid != "" {

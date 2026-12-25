@@ -23,6 +23,10 @@ pub const ALL: &[(&str, fn(&mut Ui))] = &[
     ("new", new),
     ("new-project", new_project),
     ("add-menu", add_menu),
+    ("slash", slash),
+    ("mention", mention),
+    ("waiting", waiting),
+    ("later", later),
     ("lead", lead),
     ("changes", changes),
     ("files", files),
@@ -189,6 +193,42 @@ fn new_project(s: &mut Ui) {
 fn add_menu(s: &mut Ui) {
     suggestion(s);
     s.menu = Some(Menu::Add);
+}
+
+fn write(s: &mut Ui, text: &str) {
+    let mut d = TextEdit::new(text);
+    d.set_caret(text.len());
+    s.drafts.insert(s.sel.clone(), d);
+}
+
+fn slash(s: &mut Ui) {
+    suggestion(s);
+    write(s, "/re");
+    let c = |name: &str, description: &str, source: &str| crate::complete::Command { name: name.into(), description: description.into(), source: source.into(), ..Default::default() };
+    s.complete.commands = vec![c("release", "升版本号、打标签并核对线上", "command"), c("react-check", "", "command"), c("team:review-pr", "按团队清单审查，逐条给出文件和行号，最后汇总成一段可以直接贴到 PR 里的评论", "skill")];
+}
+
+fn mention(s: &mut Ui) {
+    suggestion(s);
+    write(s, "看一下@back");
+    s.complete.files = ["internal/relay/backoff.go", "internal/relay/backoff_test.go", "docs/backend/", "docs/backend/notes.md"].map(String::from).to_vec();
+    s.complete.at = 1;
+}
+
+fn waiting(s: &mut Ui) {
+    suggestion(s);
+    s.suggestion.clear();
+    if let Some(p) = s.snap.panes.iter_mut().find(|p| p.pane_id == "3") {
+        p.agent_status = crate::model::AgentStatus::Working;
+        p.send_queue = read(json!({"items": [{"id": "a", "text": "再把旧函数的文档删掉"}, {"id": "b", "text": "跑一遍全部测试"}]})).unwrap_or_default();
+        p.scheduled_send = read(json!({"text": "继续", "at": NOW + 180.0 * MIN})).unwrap_or_default();
+    }
+}
+
+fn later(s: &mut Ui) {
+    suggestion(s);
+    write(s, "继续");
+    s.menu = Some(Menu::Later);
 }
 
 fn lead(s: &mut Ui) {
