@@ -1,0 +1,217 @@
+//! The window in each of its states, with made-up sessions: what the headless
+//! pictures and checks draw.
+
+use std::collections::{BTreeSet, HashMap};
+
+use rune::TextEdit;
+use serde_json::{Value, json};
+
+use crate::chat::Chat;
+use crate::link::archived;
+use crate::model::{Page, Snapshot, read, read_list};
+use crate::theme::TERM;
+use crate::ui::{Diff, FileText, Menu, Node, Online, Panel, Permission, Place, TERM_LINE, TERM_SIZE, Ui};
+
+pub const ALL: &[(&str, fn(&mut Ui))] = &[
+    ("chat", chat),
+    ("work-open", work_open),
+    ("terminal", terminal),
+    ("suggestion", suggestion),
+    ("permission", permission),
+    ("new", new),
+    ("new-project", new_project),
+    ("add-menu", add_menu),
+    ("lead", lead),
+    ("changes", changes),
+    ("files", files),
+    ("file", file),
+    ("shelves", shelves),
+    ("settings", settings),
+    ("empty", |_| {}),
+];
+
+const NOW: f64 = 1_798_160_000_000.0;
+const MIN: f64 = 60_000.0;
+
+fn base(s: &mut Ui) {
+    let pane = |id: &str, ws: &str, agent: &str, title: &str, status: &str, ago: f64| {
+        json!({"pane_id": id, "tab_id": format!("t{id}"), "workspace_id": ws, "agent": agent, "turn_title": title, "agent_status": status, "last_active": NOW - ago * MIN, "cwd": "/src"})
+    };
+    let with = |mut v: Value, k: &str, x: Value| {
+        v[k] = x;
+        v
+    };
+    s.snap = Snapshot::read(&json!({
+        "workspaces": [{"workspace_id": "a", "label": "alma", "folder": "/src/alma"}, {"workspace_id": "r", "label": "relay"}, {"workspace_id": "d", "label": "docs"}],
+        "panes": [
+            with(pane("1", "a", "claude", "修复断线重连", "blocked", 0.0), "blocked_kind", json!("approve")),
+            pane("2", "d", "pi", "整理发布说明", "blocked", 3.0),
+            with(pane("3", "a", "claude", "统一错误提示", "done", 6.0), "permission_mode", json!("auto")),
+            pane("4", "r", "codex", "升级 Go 依赖", "idle", 125.0),
+            pane("5", "d", "pi", "清理旧脚本", "idle", 310.0),
+            pane("6", "a", "claude", "迁移设置存储", "working", 0.0),
+            pane("7", "r", "codex", "排查内存上涨", "working", 1.0),
+            with(pane("8", "a", "codex", "写数据迁移", "working", 1.0), "parent_pane_id", json!("6")),
+            with(pane("9", "a", "claude", "改设置页读写", "working", 1.0), "parent_pane_id", json!("6")),
+            pane("10", "a", "", "npm run dev", "unknown", 1.0),
+        ],
+    }));
+    s.archived = archived(&json!({"chats": [
+        {"id": "x", "title": "修复托盘图标", "cwd": "/src/alma", "archived_at": NOW - 1500.0 * MIN},
+        {"id": "y", "title": "压缩日志", "cwd": "/src/relay", "archived_at": NOW - 3000.0 * MIN},
+    ]}));
+    s.installed = ["claude", "codex", "pi"].map(String::from).to_vec();
+    s.fresh.agent = "claude".into();
+    s.fresh.workspace = "a".into();
+    s.online = Online::On;
+    s.fixed_now = Some(NOW);
+}
+
+fn open(s: &mut Ui, pane: &str, items: Value) {
+    base(s);
+    s.place = Place::Chat;
+    s.sel = pane.into();
+    s.chat = Chat::new(pane);
+    s.chat.replace(Page::read(&json!({"page": {"items": items, "start": 0, "end": 1}})));
+}
+
+fn tool(id: &str, name: &str, path: &str, result: &str) -> Value {
+    json!({"id": id, "kind": "tool", "tool": {"name": name, "summary": path, "input": if name == "Bash" { json!({"command": path}) } else { json!({"file_path": path}) }, "result": result, "done": true}})
+}
+
+fn chat(s: &mut Ui) {
+    open(
+        s,
+        "1",
+        json!([
+            {"id": "u", "kind": "user", "text": "合上电脑再打开之后，要等很久才能重新连上。查一下原因并修好。"},
+            tool("t1", "Read", "internal/relay/client.go", "package relay"),
+            tool("t2", "Read", "internal/relay/backoff.go", "package relay"),
+            tool("t3", "Bash", "git log --oneline -5 -- internal/relay", "3f1c2aa relay: cap the wait\n81bd02e relay: first version"),
+            {"id": "a1", "kind": "assistant", "text": "找到了。每次断线都会让等待时间翻倍，但重连成功后没有清零，所以睡眠几次后等待时间会一直停在上限。\n\n```go\nfunc (b *Backoff) Reset() {\n\tb.wait = b.min\n}\n```"},
+            tool("t4", "Edit", "internal/relay/backoff.go", ""),
+            tool("t5", "Edit", "internal/relay/client.go", ""),
+            tool("t6", "Write", "internal/relay/backoff_test.go", ""),
+            {"id": "a2", "kind": "assistant", "text": "现在连上后会清零，系统唤醒时也会立刻重试一次。改动在 `backoff.go` 和 `client.go`，还加了一条测试：\n\n- **清零**：连接成功后回到最短等待\n- **唤醒**：收到系统唤醒后立刻重试\n\n我想跑一遍测试确认没有问题。"},
+        ]),
+    );
+    s.prompt = read(json!({
+        "question": "Do you want to proceed?",
+        "options": [{"number": 1, "label": "Yes"}, {"number": 2, "label": "Yes, and don't ask again for go test commands"}, {"number": 3, "label": "No"}],
+        "context": {"title": "Bash command", "command": "go test ./internal/relay -run Reconnect"},
+    }));
+}
+
+fn work_open(s: &mut Ui) {
+    chat(s);
+    s.prompt = None;
+    s.chat.toggle("work-t1");
+    s.chat.toggle("t3");
+}
+
+fn terminal(s: &mut Ui) {
+    chat(s);
+    s.prompt = None;
+    s.place = Place::Term;
+    let screen = "\x1b[2m> 合上电脑再打开之后，要等很久才能重新连上。查一下原因并修好。\x1b[0m\n\n\x1b[32m●\x1b[0m \x1b[1mRead\x1b[0m 4 files\n\x1b[32m●\x1b[0m \x1b[1mBash\x1b[0m(git log --oneline -5 -- internal/relay)\n\n● 找到了。每次断线都会让等待时间翻倍，但重连成功后没有清零。\n\n\x1b[32m●\x1b[0m \x1b[1mUpdate\x1b[0m(relay/backoff.go)\n  \x1b[2m⎿  Added 9 lines, removed 1 line\x1b[0m\n     \x1b[48;2;34;58;44m 12 + func (b *Backoff) Reset() {          \x1b[0m\n     \x1b[48;2;74;38;40m 13 - // never reset                       \x1b[0m\n\n\x1b[2m╭──────────────────────────────────────────────────────────╮\x1b[0m\n\x1b[2m│\x1b[0m \x1b[34mBash command\x1b[0m                                             \x1b[2m│\x1b[0m\n\x1b[2m│\x1b[0m go test ./internal/relay -run Reconnect                  \x1b[2m│\x1b[0m\n\x1b[2m╰──────────────────────────────────────────────────────────╯\x1b[0m\n\nDo you want to proceed?\n\x1b[34m❯ 1. Yes\x1b[0m\n  2. Yes, and don't ask again\n  3. No\n\n\x1b[2mEsc to cancel\x1b[0m";
+    s.term.rows = crate::ansi::rows(screen, &TERM, crate::ansi::font(TERM_SIZE, TERM_LINE));
+    s.term.cols = 100;
+    s.term.cursor = Some((0, 18));
+}
+
+fn suggestion(s: &mut Ui) {
+    open(
+        s,
+        "3",
+        json!([
+            {"id": "u", "kind": "user", "text": "错误提示有三种写法，统一成一种。"},
+            tool("t1", "Edit", "a.go", ""),
+            tool("t2", "Edit", "b.go", ""),
+            tool("t3", "Bash", "go test ./...", "ok"),
+            {"id": "a", "kind": "assistant", "text": "都换成 `toast.Error` 了，旧的两个函数已经删掉，测试全部通过。改动还没有提交。"},
+        ]),
+    );
+    s.suggestion = "提交并开一个 PR".into();
+}
+
+fn permission(s: &mut Ui) {
+    suggestion(s);
+    s.menu = Some(Menu::Mode);
+}
+
+fn new(s: &mut Ui) {
+    base(s);
+}
+
+fn new_project(s: &mut Ui) {
+    base(s);
+    s.fresh.mode = Permission::Bypass;
+    s.menu = Some(Menu::Project);
+    s.drafts.insert("new".into(), TextEdit::new("把日志按天切分，超过三十天的自动删除。\n保留压缩后的旧文件。"));
+}
+
+fn add_menu(s: &mut Ui) {
+    suggestion(s);
+    s.menu = Some(Menu::Add);
+}
+
+fn lead(s: &mut Ui) {
+    open(
+        s,
+        "6",
+        json!([
+            {"id": "u", "kind": "user", "text": "可以，就这么拆。每部分写完先给我看改动。"},
+            {"id": "a", "kind": "assistant", "text": "5 个子任务已经分好。格式和备份要先定下来，迁移和设置页可以同时做，测试等迁移写完再开始。"},
+        ]),
+    );
+    s.children = read_list(Some(&json!([
+        {"ref": "herdr:11", "agent": "codex", "title": "定出新的存储格式", "state": "done"},
+        {"ref": "herdr:12", "agent": "claude", "title": "加上旧数据备份", "state": "done"},
+        {"ref": "herdr:8", "agent": "codex", "title": "写数据迁移", "state": "working"},
+        {"ref": "herdr:9", "agent": "claude", "title": "改设置页读写", "state": "needs_you"},
+        {"ref": "herdr:13", "agent": "pi", "title": "补迁移测试", "state": "starting"},
+    ])));
+    s.panel = Some(Panel::Children);
+}
+
+fn changes(s: &mut Ui) {
+    suggestion(s);
+    let of = read(json!({"root": "/src/alma", "branch": "fix/errors", "add": 53, "del": 18, "files": [
+        {"path": "internal/ui/toast.go", "add": 9, "del": 1},
+        {"path": "internal/ui/errors_test.go", "add": 44, "del": 0, "new": true},
+        {"path": "internal/app/dialogs.go", "add": 0, "del": 17},
+        {"path": "assets/icon.png", "add": -1, "del": -1},
+    ]}));
+    let lines = ["@@ -10,4 +10,5 @@ func Error(", " \tif msg == \"\" {", "-\t\treturn", "+\t\tmsg = i18n.T(\"unknown\")", "+\t\tlog.Print(err)", " \t}"].map(String::from).to_vec();
+    s.panel = Some(Panel::Changes { of, open: Some(("internal/ui/toast.go".into(), Diff { lines: Some(lines), truncated: false })) });
+}
+
+fn files(s: &mut Ui) {
+    suggestion(s);
+    let node = |path: &str, dir: bool| Node { name: crate::ui::base(path).into(), path: path.into(), dir };
+    let dirs = HashMap::from([
+        (String::new(), vec![node("cmd", true), node("internal", true), node("go.mod", false), node("README.md", false)]),
+        ("internal".into(), vec![node("internal/relay", true), node("internal/ui", true), node("internal/doc.go", false)]),
+    ]);
+    s.panel = Some(Panel::Files { dirs, open: BTreeSet::from(["internal".into()]), file: None });
+}
+
+fn file(s: &mut Ui) {
+    files(s);
+    let text = "package relay\n\nimport \"time\"\n\n// Backoff waits longer after each failure.\ntype Backoff struct {\n\tmin, max, wait time.Duration\n}\n";
+    if let Some(Panel::Files { file, .. }) = &mut s.panel {
+        *file = Some(("internal/relay/backoff.go".into(), Some(FileText { lines: text.lines().map(str::to_owned).collect() })));
+    }
+}
+
+fn shelves(s: &mut Ui) {
+    chat(s);
+    s.show_working = true;
+    s.show_done = true;
+    s.pins = vec!["t4".into()];
+}
+
+fn settings(s: &mut Ui) {
+    base(s);
+    s.place = Place::Settings;
+}

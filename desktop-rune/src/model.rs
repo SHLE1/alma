@@ -1,0 +1,304 @@
+//! What alma-core sends, as far as this app reads it.
+
+use serde::Deserialize;
+use serde::de::DeserializeOwned;
+use serde_json::{Map, Value};
+
+/// `v` as a `T`, reading null as absent. `None` when it isn't one.
+pub fn read<T: DeserializeOwned>(mut v: Value) -> Option<T> {
+    strip(&mut v);
+    serde_json::from_value(v).ok()
+}
+
+/// A list's readable entries: one odd entry must not cost the others.
+pub fn read_list<T: DeserializeOwned>(v: Option<&Value>) -> Vec<T> {
+    v.and_then(Value::as_array).into_iter().flatten().filter_map(|x| read(x.clone())).collect()
+}
+
+fn strip(v: &mut Value) {
+    match v {
+        Value::Object(o) => {
+            o.retain(|_, x| !x.is_null());
+            o.values_mut().for_each(strip);
+        }
+        Value::Array(a) => a.iter_mut().for_each(strip),
+        _ => {}
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Snapshot {
+    pub workspaces: Vec<Workspace>,
+    pub panes: Vec<Pane>,
+}
+
+impl Snapshot {
+    pub fn read(v: &Value) -> Snapshot {
+        Snapshot { workspaces: read_list(v.get("workspaces")), panes: read_list(v.get("panes")) }
+    }
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Workspace {
+    pub workspace_id: String,
+    pub label: String,
+    pub folder: String,
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum AgentStatus {
+    Blocked,
+    Working,
+    Done,
+    Idle,
+    #[default]
+    #[serde(other)]
+    Unknown,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Pane {
+    pub pane_id: String,
+    pub workspace_id: String,
+    pub tab_id: String,
+    pub cwd: String,
+    pub agent: String,
+    pub terminal_title_stripped: String,
+    pub turn_title: String,
+    pub label: String,
+    pub agent_status: AgentStatus,
+    pub agent_session: Session,
+    pub last_active: f64,
+    pub sleeping: bool,
+    pub parent_pane_id: String,
+    pub blocked_kind: String,
+    pub permission_mode: String,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Session {
+    pub agent: String,
+    pub value: String,
+}
+
+impl Pane {
+    pub fn kind(&self) -> &str {
+        if self.agent.is_empty() { &self.agent_session.agent } else { &self.agent }
+    }
+
+    pub fn title(&self) -> &str {
+        [&self.label, &self.turn_title, &self.terminal_title_stripped]
+            .into_iter()
+            .map(|s| s.trim())
+            .find(|s| !s.is_empty())
+            .unwrap_or_else(|| if self.kind().is_empty() { "终端" } else { agent_name(self.kind()) })
+    }
+}
+
+pub fn agent_name(kind: &str) -> &str {
+    match kind {
+        "claude" => "Claude",
+        "codex" => "Codex",
+        "pi" => "Pi",
+        "opencode" => "OpenCode",
+        "grok" => "Grok",
+        "amp" => "Amp",
+        "devin" => "Devin",
+        k => k,
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Kind {
+    User,
+    Assistant,
+    Thinking,
+    Tool,
+    Recap,
+    Teammate,
+    #[default]
+    #[serde(other)]
+    Notice,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Item {
+    pub id: String,
+    pub kind: Kind,
+    pub text: String,
+    pub summary: String,
+    pub tool: Tool,
+    pub images: Vec<Value>,
+    pub streaming: bool,
+    /// Set on what a slash command was given or printed.
+    pub command: String,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Tool {
+    pub id: String,
+    pub name: String,
+    pub summary: String,
+    pub input: Map<String, Value>,
+    pub result: Value,
+    pub is_error: bool,
+    pub done: bool,
+}
+
+impl Tool {
+    /// The result as text, whichever shape the agent keeps it in.
+    pub fn output(&self) -> String {
+        fn text(v: &Value) -> String {
+            match v {
+                Value::String(s) => s.clone(),
+                Value::Array(a) => a.iter().map(text).filter(|s| !s.is_empty()).collect::<Vec<_>>().join("\n"),
+                Value::Object(o) => o.get("text").or(o.get("content")).map(text).unwrap_or_default(),
+                _ => String::new(),
+            }
+        }
+        text(&self.result)
+    }
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Queued {
+    pub id: String,
+    pub text: String,
+}
+
+/// GET /api/herdr/chat.
+#[derive(Clone, Debug, Default)]
+pub struct Page {
+    pub items: Vec<Item>,
+    pub start: i64,
+    pub end: i64,
+    pub queued: Vec<Queued>,
+}
+
+impl Page {
+    pub fn read(v: &Value) -> Page {
+        let p = v.get("page").unwrap_or(&Value::Null);
+        let n = |k: &str| p.get(k).and_then(Value::as_f64).unwrap_or(0.0) as i64;
+        Page { items: read_list(p.get("items")), start: n("start"), end: n("end"), queued: read_list(v.get("queued")) }
+    }
+}
+
+/// The choice an agent's screen waits on.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Prompt {
+    pub question: String,
+    pub options: Vec<Choice>,
+    pub context: Context,
+    pub submit: Value,
+}
+
+impl Prompt {
+    /// Options are ticked, then sent together.
+    pub fn many(&self) -> bool {
+        self.options.iter().any(|o| o.checked.is_some())
+    }
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Choice {
+    pub number: i64,
+    pub label: String,
+    pub checked: Option<bool>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Context {
+    pub title: String,
+    pub detail: String,
+    pub command: String,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Archived {
+    pub id: String,
+    pub title: String,
+    pub cwd: String,
+    pub archived_at: f64,
+}
+
+/// GET /api/git/changes.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Changes {
+    pub root: String,
+    pub branch: String,
+    pub add: i64,
+    pub del: i64,
+    pub files: Vec<Changed>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Changed {
+    pub path: String,
+    /// -1 for a binary file, as `del`.
+    pub add: i64,
+    pub del: i64,
+    pub new: bool,
+}
+
+/// One thread of a lead (docs/lead.md, `Child`).
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Child {
+    #[serde(rename = "ref")]
+    pub reference: String,
+    pub agent: String,
+    pub title: String,
+    pub state: String,
+    pub archived: bool,
+}
+
+impl Child {
+    /// The pane it runs in, when that is on this computer.
+    pub fn pane(&self) -> Option<&str> {
+        self.reference.strip_prefix("herdr:").filter(|p| !p.contains('/'))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn nulls_and_unknown_values_read_as_defaults() {
+        let s = Snapshot::read(&json!({
+            "workspaces": [{"workspace_id": "w1", "label": null, "folder": "/a"}],
+            "panes": [
+                {"pane_id": "p1", "agent": null, "agent_status": "napping", "agent_session": null, "last_active": 12},
+                {"pane_id": 7},
+                {"pane_id": "p2", "agent": "claude", "agent_status": "blocked", "terminal_title_stripped": " 修复 "},
+            ],
+        }));
+        assert_eq!(s.workspaces[0].label, "");
+        assert_eq!(s.panes.len(), 2, "one unreadable pane doesn't cost the others");
+        assert_eq!(s.panes[0].agent_status, AgentStatus::Unknown);
+        assert_eq!(s.panes[1].title(), "修复");
+    }
+
+    #[test]
+    fn tool_output_reads_blocks_and_text() {
+        let t: Item = read(json!({"id": "a", "kind": "tool", "tool": {"name": "Bash", "result": [{"type": "text", "text": "ok"}, {"text": "2"}]}})).unwrap();
+        assert_eq!(t.tool.output(), "ok\n2");
+        let u: Item = read(json!({"id": "b", "kind": "something_new"})).unwrap();
+        assert_eq!(u.kind, Kind::Notice);
+    }
+}

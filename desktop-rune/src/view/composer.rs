@@ -1,0 +1,258 @@
+//! Where a message is written, and what asks for the person over it.
+
+use std::borrow::Cow;
+
+use rune::{Align, El, Icon, Key, Side, Tx, col, el, icon, row, text, text_input};
+
+use super::{item, menu, rule, toggle_menu};
+use crate::icons;
+use crate::model::{AgentStatus, Prompt, agent_name};
+use crate::theme::*;
+use crate::ui::{Menu, Permission, Place, Ui, project_name};
+
+pub fn above(s: &Ui, t: &'static Theme) -> Vec<El> {
+    let mut out: Vec<El> = error(s, t).into_iter().collect();
+    out.extend(s.chat.queued.iter().map(|q| {
+        row()
+            .key(format!("queued-{}", q.id))
+            .w_full()
+            .px(14.0)
+            .py(8.0)
+            .gap(8.0)
+            .center_y()
+            .radius(12.0)
+            .fill(t.code)
+            .border(1.0, t.line)
+            .child(text(q.text.lines().next().unwrap_or_default()).font(BODY).color(t.sub).grow(1.0).truncate())
+            .child(text("排队").font(SMALL).color(t.mute))
+    }));
+    out.extend(s.prompt.as_ref().map(|p| ask(s, t, p)));
+    out
+}
+
+pub fn error(s: &Ui, t: &'static Theme) -> Option<El> {
+    (!s.error.is_empty()).then(|| {
+        row()
+            .key("error")
+            .w_full()
+            .px(14.0)
+            .py(8.0)
+            .gap(8.0)
+            .radius(12.0)
+            .border(1.0, t.line)
+            .child(text(s.error.as_str()).font(BODY.lh(20.0)).color(t.red).grow(1.0).shrink().wrap().selectable(true))
+            .child(row().key("dismiss").size(20.0, 20.0).center().radius(6.0).hover(t.hover).label("关闭").child(icon(&icons::CLOSE, 14.0).color(t.mute)).on_press(|s: &mut Ui| s.error.clear()))
+    })
+}
+
+/// A choice on the agent's screen, brought here.
+fn ask(s: &Ui, t: &'static Theme, p: &Prompt) -> El {
+    let mut head = col().w_full().px(12.0).pb(10.0).gap(6.0);
+    let c = &p.context;
+    if !c.command.is_empty() {
+        head = head.child(text(crate::chat::clip(&c.command, 12)).font(CODE.lh(20.0)).color(t.fg).wrap().selectable(true));
+    } else {
+        if !p.question.is_empty() {
+            head = head.child(text(p.question.as_str()).font(PROSE).color(t.fg).wrap());
+        }
+        if !c.detail.is_empty() {
+            head = head.child(text(crate::chat::clip(&c.detail, 8)).font(SMALL.lh(18.0)).color(t.mute).wrap());
+        }
+    }
+    let mut e = col().key("ask").w_full().pt(14.0).px(6.0).pb(6.0).radius(18.0).fill(t.card).border(1.0, t.line).child(head);
+    for (i, o) in p.options.iter().enumerate() {
+        let n = o.number;
+        let on = s.picked.contains(&n);
+        let mut r = row()
+            .key(format!("option-{n}"))
+            .w_full()
+            .px(12.0)
+            .py(9.0)
+            .gap(14.0)
+            .radius(8.0)
+            .hover(t.hover)
+            .press(t.hover)
+            .child(text(n.to_string()).font(BODY.lh(20.0)).color(t.mute).min_w(9.0))
+            .child(text(said(&o.label)).font(BODY.lh(20.0)).color(t.fg).grow(1.0).shrink().wrap());
+        if on {
+            r = r.child(icon(&icons::CHECK, 14.0).color(t.sub));
+        }
+        if i == 0 && !p.many() {
+            r = r.fill(t.fill);
+        }
+        e = e.child(r.on_press(move |s: &mut Ui| s.answer(n)));
+    }
+    if p.many() {
+        e = e.child(row().w_full().justify_end().pt(6.0).child(super::button(t, "submit", "提交", true).on_press(Ui::submit_answers)));
+    }
+    e
+}
+
+/// The agents' stock answers in this window's language, with what a lasting
+/// one covers; others as they are.
+fn said(label: &str) -> Cow<'_, str> {
+    let l = label.trim();
+    let lasting = l.strip_prefix("Yes, and don't ask again").or_else(|| l.strip_prefix("Yes, and don’t ask again"));
+    if let Some(rest) = lasting {
+        let what = rest.trim_start().trim_start_matches("for ").trim_end_matches('.');
+        return if what.is_empty() { "始终允许".into() } else { format!("始终允许 {what}").into() };
+    }
+    match l {
+        "Yes" | "Yes, proceed" | "Allow" | "Allow once" => "允许".into(),
+        "No" | "Deny" | "Reject" => "拒绝".into(),
+        "Always allow" | "Allow always" => "始终允许".into(),
+        _ if l.starts_with("No, and tell") => "拒绝并说明".into(),
+        _ => l.into(),
+    }
+}
+
+pub fn view(s: &Ui, t: &'static Theme) -> El {
+    let new = s.place == Place::New;
+    let working = !new && s.current().is_some_and(|p| p.agent_status == AgentStatus::Working);
+    let empty = rune::TextEdit::default();
+    let draft = s.drafts.get(s.draft_key()).unwrap_or(&empty);
+    let blank = draft.text.trim().is_empty();
+    let hint = !new && !s.suggestion.is_empty() && draft.text.is_empty();
+    let field = text_input(draft, BODY.lh(22.0))
+        .key("composer")
+        .w_full()
+        .min_h(22.0)
+        .max_h(220.0)
+        .color(t.fg)
+        .caret(t.fg, t.select)
+        .label("消息")
+        .placeholder(if hint { s.suggestion.as_str() } else { "输入消息" }, t.mute)
+        .on_edit(Ui::draft)
+        .on_submit(|s: &mut Ui, tx| s.send(tx))
+        .on_input_key(|s: &mut Ui, k, _| k.key == Key::Tab && !k.mods.shift && s.take_suggestion());
+    let mut bar = row().w_full().center_y().ml(-8.0);
+    bar = bar.child(chip(t, "add", None, "", false).label("添加").child(icon(&icons::PLUS, 16.0).color(t.sub)).on_press(|s: &mut Ui| toggle_menu(s, Menu::Add)));
+    let agent = if new { s.fresh.agent.as_str() } else { s.current().map_or("", |p| p.kind()) };
+    if !agent.is_empty() {
+        let c = chip(t, "agent", Some(icons::agent(agent)), agent_name(agent), new);
+        bar = bar.child(if new { c.on_press(|s: &mut Ui| toggle_menu(s, Menu::Agent)) } else { c });
+    }
+    if new {
+        let name = s.workspace(&s.fresh.workspace).map_or("添加项目", project_name);
+        bar = bar.child(chip(t, "project", Some(&icons::FOLDER), name, true).on_press(|s: &mut Ui| toggle_menu(s, Menu::Project)));
+    }
+    // Pi has no approvals to choose between.
+    if agent != "pi" && !agent.is_empty() {
+        let m = if new { s.fresh.mode } else { s.current().map(Permission::of).unwrap_or_default() };
+        bar = bar.child(chip(t, "permission", Some(mode_icon(m)), m.name(), true).on_press(|s: &mut Ui| toggle_menu(s, Menu::Mode)));
+    }
+    bar = bar.child(el().grow(1.0));
+    if hint {
+        bar = bar.child(row().h(18.0).px(5.0).mr(10.0).center_y().radius(4.0).border(1.0, t.line).child(text("Tab").font(TextStyle11).color(t.mute)));
+    }
+    let round = |key: &'static str, i: &'static Icon, name: &'static str, on: bool| {
+        let e = row().key(key).size(30.0, 30.0).radius(15.0).center().hover(t.hover).press(t.hover).label(name);
+        if on { e.fill(t.accent).child(icon(i, 16.0).color(t.on_accent)) } else { e.fill(t.fill).child(icon(i, 16.0).color(t.sub)) }
+    };
+    // While the agent works an empty box can only stop it; words queue.
+    bar = bar.child(if working && blank {
+        round("stop", &icons::STOP, "停止", false).on_press(Ui::stop)
+    } else {
+        round("send", &icons::UP, "发送", !blank && !s.fresh.busy).disabled(blank || s.fresh.busy).on_press(|s: &mut Ui, tx: &mut Tx| s.send(tx))
+    });
+    let mut e = col()
+        .key("box")
+        .w_full()
+        .pt(14.0)
+        .pr(10.0)
+        .pb(9.0)
+        .pl(16.0)
+        .gap(14.0)
+        .radius(18.0)
+        .fill(t.card)
+        .border(1.0, t.line)
+        .on_drop_files(|s: &mut Ui, files, tx| s.add_files(files, tx))
+        .child(field)
+        .child(bar);
+    e = e.children(menus(s, t, new, agent));
+    e
+}
+
+#[allow(non_upper_case_globals)]
+const TextStyle11: rune::tok::TextStyle = rune::tok::TextStyle::new(11.0, 400.0);
+
+fn mode_icon(m: Permission) -> &'static Icon {
+    match m {
+        Permission::Ask => &icons::SHIELD,
+        Permission::Auto => &icons::HALF,
+        Permission::Bypass => &icons::OPEN,
+    }
+}
+
+fn chip(t: &'static Theme, key: &'static str, i: Option<&'static Icon>, name: &str, more: bool) -> El {
+    let mut e = row().key(key).h(28.0).px(8.0).gap(6.0).center_y().radius(6.0);
+    if let Some(i) = i {
+        e = e.child(icon(i, 14.0).color(t.sub));
+    }
+    if !name.is_empty() {
+        e = e.child(text(name).font(SMALL).color(t.sub).max_w(180.0).truncate());
+    }
+    if more {
+        e = e.child(icon(&icons::DOWN, 12.0).color(t.mute));
+    }
+    if more || i.is_none() { e.hover(t.hover).press(t.hover) } else { e }
+}
+
+fn menus(s: &Ui, t: &'static Theme, new: bool, agent: &str) -> Option<El> {
+    let up = |on: &'static str, w: f32| menu(t, on, Side::Top, Align::Start, w);
+    Some(match s.menu? {
+        Menu::Add => {
+            let mut m = up("add", 140.0)
+                .child(item(t, "attach", &icons::CLIP, "附件", false).on_press(|s: &mut Ui, tx: &mut Tx| s.attach(tx)))
+                .child(col().w_full().px(10.0).py(5.0).child(rule(t)))
+                .child(item(t, "delegate", &icons::BRANCH, "委派", false).on_press(|s: &mut Ui, tx: &mut Tx| s.use_skill("alma-lead", tx)));
+            if !new {
+                m = m.child(item(t, "handoff", &icons::SWAP, "交接", false).on_press(|s: &mut Ui| s.menu = Some(Menu::Handoff)));
+            }
+            m.child(item(t, "swarm", &icons::BOARD, "蜂群", false).on_press(|s: &mut Ui, tx: &mut Tx| s.use_skill("alma-swarm", tx)))
+        }
+        Menu::Handoff => {
+            let to = s.installed.iter().filter(|a| *a != agent);
+            up("add", 160.0).children(to.map(|a| {
+                let to = a.clone();
+                item(t, format!("to-{a}"), icons::agent(a), agent_name(a), false).on_press(move |s: &mut Ui| s.handoff(&to))
+            }))
+        }
+        Menu::Agent => up("agent", 160.0).children(s.installed.iter().map(|a| {
+            let pick = a.clone();
+            item(t, format!("use-{a}"), icons::agent(a), agent_name(a), *a == s.fresh.agent).on_press(move |s: &mut Ui| {
+                s.fresh.agent = pick.clone();
+                if !s.fresh.mode.fits(&pick) {
+                    s.fresh.mode = Permission::Ask;
+                }
+                s.menu = None;
+            })
+        })),
+        Menu::Project => up("project", 220.0)
+            .children(s.snap.workspaces.iter().map(|w| {
+                let id = w.workspace_id.clone();
+                item(t, format!("in-{id}"), &icons::FOLDER, project_name(w), id == s.fresh.workspace).on_press(move |s: &mut Ui| {
+                    s.fresh.workspace = id.clone();
+                    s.menu = None;
+                })
+            }))
+            .child(item(t, "in-new", &icons::ADD_FOLDER, "添加项目", false).on_press(|s: &mut Ui, tx: &mut Tx| s.add_project(tx))),
+        Menu::Mode => {
+            let now = if new { s.fresh.mode } else { s.current().map(Permission::of).unwrap_or_default() };
+            up("permission", 170.0).children(
+                Permission::ALL.into_iter().filter(|m| m.fits(agent)).map(|m| item(t, m.wire(), mode_icon(m), m.name(), m == now).on_press(move |s: &mut Ui| s.set_mode(m))),
+            )
+        }
+        Menu::Session => return None,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_lasting_yes_says_what_it_covers() {
+        assert_eq!(super::said("Yes, and don't ask again for go test commands"), "始终允许 go test commands");
+        assert_eq!(super::said("Yes, and don't ask again"), "始终允许");
+        assert_eq!(super::said("用 SQLite"), "用 SQLite");
+    }
+}

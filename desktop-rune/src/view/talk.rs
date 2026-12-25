@@ -1,0 +1,120 @@
+//! A conversation: what was said, and the work between it folded to a line.
+
+use std::borrow::Cow;
+
+use rune::{El, GrowthSpec, ScrollSpec, Tx, col, icon, row, text};
+use rune_kit_core::{Markdown, MarkdownStyle};
+
+use super::button;
+use crate::chat::{Body, Load, Row, Step};
+use crate::icons;
+use crate::theme::*;
+use crate::ui::Ui;
+
+const WIDTH: f32 = 760.0;
+
+pub fn view(s: &Ui, t: &'static Theme) -> El {
+    let c = &s.chat;
+    let area = col().key("chat").w_full().grow(1.0).min_h(0.0);
+    match &c.load {
+        Load::Failed(_) if c.rows.is_empty() => {
+            return area.center().gap(12.0).child(text("没有可显示的对话").font(BODY).color(t.mute)).child(button(t, "to-term", "打开终端", false).on_press(|s: &mut Ui, tx: &mut Tx| s.show_term(tx)));
+        }
+        _ if c.rows.is_empty() => return area,
+        _ => {}
+    }
+    // The way back to older messages is a row of its own, over the rest.
+    let more = usize::from(c.older);
+    let list = col()
+        .key("rows")
+        .w_full()
+        .growth(GrowthSpec::default())
+        .virtual_rows(
+            c.rows.len() + more,
+            80.0,
+            move |s: &Ui, i| if i < more { Cow::Borrowed("older") } else { s.chat.rows.get(i - more).map_or(Cow::Borrowed(""), |r| Cow::Borrowed(r.key.as_str())) },
+            move |s: &Ui, i| {
+                let e = if i < more { Some(older(t)) } else { s.chat.rows.get(i - more).map(|r| line(s, t, r)) };
+                row().w_full().px(24.0).pb(18.0).justify_center().children(e.map(|e| col().grow(1.0).shrink().max_w(WIDTH).child(e)))
+            },
+        )
+        .virtual_rows_version((&c.pane, c.rev));
+    area.pt(20.0).scroll(ScrollSpec::stick_bottom()).child(list)
+}
+
+fn older(t: &'static Theme) -> El {
+    row().self_center().h(28.0).px(10.0).center_y().radius(8.0).hover(t.hover).child(text("更早的消息").font(SMALL).color(t.mute)).on_press(Ui::older)
+}
+
+fn line(s: &Ui, t: &'static Theme, r: &Row) -> El {
+    match &r.body {
+        Body::User { text: said, images } => {
+            let mut b = col().self_end().max_w(560.0).px(14.0).py(10.0).gap(6.0).radius(16.0).fill(t.fill);
+            if !said.is_empty() {
+                b = b.child(text(said.as_str()).font(PROSE.lh(22.0)).color(t.fg).wrap().selectable(true));
+            }
+            if *images > 0 {
+                b = b.child(row().gap(6.0).center_y().child(icon(&icons::CLIP, 14.0).color(t.mute)).child(text(format!("{images} 张图片")).font(SMALL).color(t.mute)));
+            }
+            b
+        }
+        Body::Text { text, streaming } => Markdown::new(text.as_str())
+            .streaming(*streaming)
+            .streaming_motion(false)
+            .selectable(true)
+            .wrap_anywhere(true)
+            .on_link_tx(|_: &mut Ui, url, tx| {
+                if url.starts_with("https://") || url.starts_with("http://") {
+                    let _ = tx.open_url(url);
+                }
+            })
+            .render(&prose(t)),
+        Body::Note(note) => text(crate::chat::clip(note, 12)).font(SMALL.lh(18.0)).color(t.mute).wrap().selectable(true),
+        Body::Work { line, running, steps } => work(s, t, &r.key, line, *running, steps),
+    }
+}
+
+fn prose(t: &Theme) -> MarkdownStyle {
+    MarkdownStyle::neutral(t.dark)
+        .text(t.fg)
+        .muted(t.mute)
+        .link(t.fg)
+        .link_underline(t.mute)
+        .body_font(PROSE)
+        .code_block_font(CODE)
+        .code_block(t.code, t.line)
+        .inline_code_bg(t.fill)
+        .selection(t.select)
+}
+
+fn fold(t: &'static Theme, name: &str, open: bool, c: rune::Color) -> El {
+    row().self_start().gap(8.0).center_y().py(2.0).max_w(WIDTH).child(text(name).font(BODY).color(c).shrink().truncate()).child(icon(if open { &icons::DOWN } else { &icons::RIGHT }, 12.0).color(t.mute))
+}
+
+fn work(s: &Ui, t: &'static Theme, key: &str, line: &str, running: bool, steps: &[Step]) -> El {
+    let open = s.chat.open.contains(key);
+    let k = key.to_owned();
+    // While it runs, what it is on now says more than how much it has done.
+    let now = steps.last().filter(|_| running && !open).map(|l| format!("{} {}", l.name, l.what.lines().next().unwrap_or_default()));
+    let mut e = col().w_full().gap(4.0).child(fold(t, now.as_deref().unwrap_or(line), open, t.mute).key("head").on_press(move |s: &mut Ui| s.chat.toggle(&k)));
+    if open {
+        e = e.child(col().w_full().pl(12.0).gap(2.0).children(steps.iter().map(|p| step(s, t, p))));
+    }
+    e
+}
+
+fn step(s: &Ui, t: &'static Theme, p: &Step) -> El {
+    let open = s.chat.open.contains(&p.key);
+    let k = p.key.clone();
+    let first = p.what.lines().next().unwrap_or_default();
+    let color = if p.failed { t.red } else { t.mute };
+    let head = fold(t, &format!("{} {first}", p.name), open, color).key(p.key.clone()).on_press(move |s: &mut Ui| s.chat.toggle(&k));
+    let mut e = col().w_full().gap(4.0).child(head);
+    if open {
+        let whole = if p.what.lines().count() > 1 { format!("{}\n\n{}", p.what, p.detail) } else { p.detail.clone() };
+        if !whole.trim().is_empty() {
+            e = e.child(col().w_full().px(12.0).py(10.0).radius(8.0).fill(t.code).border(1.0, t.line).child(text(whole).font(CODE).color(t.sub).wrap().selectable(true)));
+        }
+    }
+    e
+}

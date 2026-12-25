@@ -1,0 +1,204 @@
+//! The sidebar: T3 Code's, its sections, order and rows.
+
+use rune::{El, ScrollSpec, Tx, col, el, icon, row, text, text_input};
+
+use super::{BAR, tool};
+use crate::icons;
+use crate::model::{AgentStatus, Pane};
+use crate::theme::*;
+use crate::ui::{Place, Ui, base, since};
+
+const WIDTH: f32 = 288.0;
+
+pub fn view(s: &Ui, t: &'static Theme, lead: f32) -> El {
+    let sec = s.sections();
+    let mut list = col().key("sessions").w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec::default());
+    list = list.children(sec.active.iter().map(|p| card(s, t, p)));
+    list = list.children(sec.shells.iter().map(|p| shell(s, t, p)));
+    list = list.child(el().grow(1.0).min_h(8.0));
+    // A folded shelf still shows the session that is open.
+    let shown = |p: &&&Pane| s.show_working || s.sel == p.pane_id;
+    if !sec.working.is_empty() {
+        list = list.child(shelf(t, "工作中", sec.working.len(), s.show_working).on_press(|s: &mut Ui| s.show_working = !s.show_working));
+        list = list.children(sec.working.iter().filter(shown).map(|p| card(s, t, p)));
+    }
+    if !s.archived.is_empty() {
+        list = list.child(shelf(t, "已处理", s.archived.len(), s.show_done).on_press(|s: &mut Ui| s.show_done = !s.show_done));
+        if s.show_done {
+            list = list.children(s.archived.iter().take(100).map(|a| {
+                let id = a.id.clone();
+                slim(t, base(&a.cwd), &a.title, &since(s.now() - a.archived_at)).key(format!("done-{id}")).on_press(move |s: &mut Ui| s.reopen(&id))
+            }));
+        }
+    }
+    col()
+        .key("side")
+        .w(WIDTH)
+        .h_full()
+        .px(8.0)
+        .pb(8.0)
+        .child(
+            row().h(BAR).w_full().center_y().justify_end().pl(lead).window_drag().child(tool(t, "hide-side", &icons::SIDE, "收起侧栏", false).on_press(|s: &mut Ui| s.hide_side = true)),
+        )
+        .child(top(s, t))
+        .child(list)
+        .child(row().w_full().pt(6.0).child(tool(t, "settings", &icons::GEAR, "设置", s.place == Place::Settings).on_press(|s: &mut Ui, tx: &mut Tx| s.go(Place::Settings, tx))))
+}
+
+fn top(s: &Ui, t: &'static Theme) -> El {
+    let find = match &s.search {
+        Some(q) => row().key("find").grow(1.0).shrink().h(32.0).px(8.0).gap(8.0).center_y().radius(8.0).fill(t.fill).child(icon(&icons::SEARCH, 16.0).color(t.mute)).child(
+            text_input(q, BODY)
+                .key("search")
+                .grow(1.0)
+                .shrink()
+                .single_line()
+                .color(t.fg)
+                .caret(t.fg, t.select)
+                .placeholder("搜索", t.mute)
+                .on_edit(|s: &mut Ui| s.search.get_or_insert_default())
+                .on_input_key(|s: &mut Ui, k, tx| match k.key {
+                    rune::Key::Escape => {
+                        s.search = None;
+                        true
+                    }
+                    rune::Key::Enter => {
+                        let found = s.sections();
+                        let first = found.active.iter().chain(&found.working).next().map(|p| p.pane_id.clone());
+                        if let Some(id) = first {
+                            s.search = None;
+                            s.open(&id, tx);
+                        }
+                        true
+                    }
+                    _ => false,
+                })
+                .on_focus_lost(|s: &mut Ui, _| {
+                    if s.search.as_ref().is_some_and(|q| q.text.is_empty()) {
+                        s.search = None;
+                    }
+                }),
+        ),
+        None => row()
+            .key("find")
+            .grow(1.0)
+            .h(32.0)
+            .px(8.0)
+            .gap(8.0)
+            .center_y()
+            .radius(8.0)
+            .hover(t.hover)
+            .child(icon(&icons::SEARCH, 16.0).color(t.mute))
+            .child(text("搜索").font(super::TextStyleExt::medium(14.0)).color(t.mute))
+            .on_press(|s: &mut Ui, tx: &mut Tx| {
+                s.search = Some(Default::default());
+                tx.focus_when_shown("search", false);
+            }),
+    };
+    row()
+        .w_full()
+        .h(32.0)
+        .mb(6.0)
+        .center_y()
+        .child(find)
+        .child(tool(t, "add-project", &icons::ADD_FOLDER, "添加项目", false).on_press(|s: &mut Ui, tx: &mut Tx| s.add_project(tx)))
+        .child(tool(t, "new-session", &icons::EDIT, "新会话", s.place == Place::New).on_press(|s: &mut Ui, tx: &mut Tx| s.go(Place::New, tx)))
+}
+
+fn shelf(t: &'static Theme, name: &'static str, n: usize, open: bool) -> El {
+    row()
+        .key(name)
+        .w_full()
+        .h(32.0)
+        .px(8.0)
+        .gap(8.0)
+        .center_y()
+        .radius(6.0)
+        .hover(t.hover)
+        .child(text(name).font(LABEL).color(t.mute).grow(1.0))
+        .child(text(n.to_string()).font(SMALL).color(t.mute))
+        .child(icon(if open { &icons::DOWN } else { &icons::RIGHT }, 12.0).color(t.mute))
+}
+
+/// A project's two letters, where T3 has its favicon.
+fn mark(t: &'static Theme, project: &str) -> El {
+    let two: String = project.chars().take(2).collect::<String>().to_uppercase();
+    row().size(16.0, 16.0).radius(4.0).fill(t.fill).center().child(text(two).font(TINY).color(t.sub))
+}
+
+fn status(s: &Ui, p: &Pane) -> (Option<&'static rune::Icon>, String) {
+    match p.agent_status {
+        AgentStatus::Blocked => match p.blocked_kind.as_str() {
+            "approve" => (Some(&icons::WARN), "待批准".into()),
+            "usage_limit" => (Some(&icons::WARN), "额度用完".into()),
+            "disconnected" => (Some(&icons::WARN), "已断开".into()),
+            _ => (Some(&icons::HELP), "待输入".into()),
+        },
+        AgentStatus::Working => (Some(&icons::DASH), "工作中".into()),
+        AgentStatus::Done => (Some(&icons::DONE), "完成".into()),
+        _ if p.last_active > 0.0 => (None, since(s.now() - p.last_active)),
+        _ => (None, String::new()),
+    }
+}
+
+fn card(s: &Ui, t: &'static Theme, p: &Pane) -> El {
+    let on = s.sel == p.pane_id;
+    let quiet = !on && matches!(p.agent_status, AgentStatus::Working | AgentStatus::Idle | AgentStatus::Unknown);
+    let (sign, word) = status(s, p);
+    let id = p.pane_id.clone();
+    let mut top = row().w_full().h(20.0).gap(6.0).center_y().child(mark(t, s.project(p))).child(text(s.project(p)).font(SMALL).color(t.mute).grow(1.0).truncate());
+    if s.pinned(p) {
+        top = top.child(icon(&icons::PIN, 12.0).color(t.mute));
+    }
+    let helpers = s.helpers(&p.pane_id);
+    if helpers > 0 {
+        top = top.child(row().gap(3.0).center_y().child(icon(&icons::BOT, 14.0).color(t.mute)).child(text(helpers.to_string()).font(SMALL).color(t.mute)));
+    }
+    if let Some(i) = sign {
+        top = top.child(row().gap(4.0).center_y().child(icon(i, 14.0).color(t.mute)).child(text(word).font(LABEL).color(t.mute)));
+    } else {
+        top = top.child(text(word).font(SMALL).color(t.mute));
+    }
+    let body = col().w_full().px(10.0).py(8.0).gap(4.0).radius(6.0).child(top).child(
+        row()
+            .w_full()
+            .h(20.0)
+            .gap(6.0)
+            .center_y()
+            .child(text(p.title()).font(BODY).color(if quiet { t.sub } else { t.fg }).grow(1.0).truncate())
+            .child(icon(icons::agent(p.kind()), 14.0).color(t.sub)),
+    );
+    let body = if on { body.fill(t.row).border(1.0, t.row_line) } else { body.hover(t.hover) };
+    col().key(p.pane_id.clone()).w_full().py(2.0).child(body.key("card").label(p.title().to_owned()).on_press(move |s: &mut Ui, tx: &mut Tx| s.open(&id, tx)))
+}
+
+fn slim(t: &'static Theme, project: &str, title: &str, when: &str) -> El {
+    row()
+        .w_full()
+        .h(36.0)
+        .px(10.0)
+        .gap(10.0)
+        .center_y()
+        .radius(6.0)
+        .hover(t.hover)
+        .child(mark(t, project))
+        .child(text(title).font(BODY).color(t.mute).grow(1.0).truncate())
+        .child(text(when).font(SMALL).color(t.mute))
+}
+
+fn shell(s: &Ui, t: &'static Theme, p: &Pane) -> El {
+    let id = p.pane_id.clone();
+    let e = row()
+        .key(p.pane_id.clone())
+        .w_full()
+        .h(36.0)
+        .px(10.0)
+        .gap(10.0)
+        .center_y()
+        .radius(6.0)
+        .child(icon(&icons::TERM, 16.0).color(t.mute))
+        .child(text(p.title()).font(BODY).color(t.sub).grow(1.0).truncate())
+        .child(text(s.project(p)).font(SMALL).color(t.mute))
+        .on_press(move |s: &mut Ui, tx: &mut Tx| s.open(&id, tx));
+    if s.sel == p.pane_id { e.fill(t.row).border(1.0, t.row_line) } else { e.hover(t.hover) }
+}

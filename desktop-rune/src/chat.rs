@@ -1,0 +1,383 @@
+//! One agent's conversation as this window holds it, and the rows it draws.
+//!
+//! The rules are those of Alma's other clients (CLAUDE.md, "Thread Message
+//! State"): a page fetched from the server is the only thing that may remove
+//! an item, everything live is upserted by id, and a sent message keeps one
+//! identity from the moment it is sent, so its row never leaves and returns.
+
+use std::collections::{HashMap, HashSet};
+
+use crate::model::{Item, Kind, Page, Queued, Tool};
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub enum Load {
+    #[default]
+    Loading,
+    Ready,
+    /// Nothing to show, and why.
+    Failed(String),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Sent {
+    /// The row's identity, which the agent's own item takes over.
+    pub key: String,
+    pub text: String,
+    /// The last user item there was when it was sent: its own comes later.
+    after: Option<String>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct Chat {
+    pub pane: String,
+    pub load: Load,
+    pub items: Vec<Item>,
+    pub start: i64,
+    pub end: i64,
+    pub queued: Vec<Queued>,
+    pub sent: Vec<Sent>,
+    /// Row identity of user items this window sent, by item id.
+    keys: HashMap<String, String>,
+    sends: u64,
+    /// Folded rows opened by the person, by row key.
+    pub open: HashSet<String>,
+    /// Changes with every change to `rows`.
+    pub rev: u64,
+    pub rows: Vec<Row>,
+    pub older: bool,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Row {
+    pub key: String,
+    pub body: Body,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Body {
+    User { text: String, images: usize },
+    Text { text: String, streaming: bool },
+    Note(String),
+    /// Work between two messages, folded to one line.
+    Work { line: String, running: bool, steps: Vec<Step> },
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Step {
+    pub key: String,
+    pub name: String,
+    pub what: String,
+    pub detail: String,
+    pub failed: bool,
+}
+
+impl Chat {
+    pub fn new(pane: &str) -> Chat {
+        Chat { pane: pane.to_owned(), ..Chat::default() }
+    }
+
+    /// A page fetched just now: the truth for everything from its start on.
+    pub fn replace(&mut self, page: Page) {
+        // What was scrolled back to stays, when the page continues it.
+        let kept = if self.start < page.start {
+            page.items.first().and_then(|f| self.items.iter().position(|i| i.id == f.id))
+        } else {
+            None
+        };
+        match kept {
+            Some(n) => self.items.truncate(n),
+            None => {
+                self.items.clear();
+                self.start = page.start;
+            }
+        }
+        self.items.extend(page.items);
+        self.end = page.end;
+        self.queued = page.queued;
+        self.load = Load::Ready;
+        self.older = self.start > 0;
+        self.settle();
+    }
+
+    pub fn prepend(&mut self, page: Page) {
+        let have: HashSet<&str> = self.items.iter().map(|i| i.id.as_str()).collect();
+        let mut older: Vec<Item> = page.items.into_iter().filter(|i| !have.contains(i.id.as_str())).collect();
+        older.append(&mut self.items);
+        self.items = older;
+        self.start = page.start;
+        self.older = page.start > 0;
+        self.settle();
+    }
+
+    pub fn upsert(&mut self, items: Vec<Item>, end: i64) {
+        for it in items {
+            match self.items.iter_mut().rev().find(|i| i.id == it.id) {
+                Some(i) => *i = it,
+                None => self.items.push(it),
+            }
+        }
+        self.end = self.end.max(end);
+        self.settle();
+    }
+
+    pub fn set_queued(&mut self, queued: Vec<Queued>) {
+        self.queued = queued;
+        self.settle();
+    }
+
+    /// A message leaves the composer. Its row's key, to take it back with.
+    pub fn send(&mut self, text: &str) -> String {
+        self.sends += 1;
+        let key = format!("sent-{}", self.sends);
+        let after = self.items.iter().rev().find(|i| i.kind == Kind::User).map(|i| i.id.clone());
+        self.sent.push(Sent { key: key.clone(), text: text.to_owned(), after });
+        self.settle();
+        key
+    }
+
+    pub fn unsend(&mut self, key: &str) {
+        self.sent.retain(|s| s.key != key);
+        self.settle();
+    }
+
+    pub fn fail(&mut self, why: &str) {
+        if self.items.is_empty() {
+            self.load = Load::Failed(why.to_owned());
+        }
+    }
+
+    pub fn toggle(&mut self, key: &str) {
+        if !self.open.remove(key) {
+            self.open.insert(key.to_owned());
+        }
+        self.rev += 1;
+    }
+
+    /// The agent's last words, when the turn ended with them.
+    pub fn last_reply(&self) -> &str {
+        match self.items.iter().rev().find(|i| matches!(i.kind, Kind::User | Kind::Assistant)) {
+            Some(i) if i.kind == Kind::Assistant => &i.text,
+            _ => "",
+        }
+    }
+
+    /// Matches what was sent to the items that came of it, then lays the rows.
+    fn settle(&mut self) {
+        let (items, keys, queued) = (&self.items, &mut self.keys, &self.queued);
+        self.sent.retain(|s| {
+            let from = s.after.as_ref().and_then(|a| items.iter().position(|i| i.id == *a)).map_or(0, |n| n + 1);
+            let own = items[from..].iter().find(|i| i.kind == Kind::User && !keys.contains_key(&i.id) && same(&i.text, &s.text));
+            if let Some(i) = own {
+                keys.insert(i.id.clone(), s.key.clone());
+                return false;
+            }
+            !queued.iter().any(|q| same(&q.text, &s.text))
+        });
+        self.rows = self.lay();
+        self.rev += 1;
+    }
+
+    fn lay(&self) -> Vec<Row> {
+        let mut out: Vec<Row> = Vec::new();
+        let mut work: Vec<&Item> = Vec::new();
+        for i in &self.items {
+            match i.kind {
+                Kind::Thinking => {}
+                Kind::Tool => work.push(i),
+                _ if i.text.trim().is_empty() && i.images.is_empty() => {}
+                _ => {
+                    out.extend(fold(&mut work));
+                    let key = self.keys.get(&i.id).unwrap_or(&i.id).clone();
+                    let text = i.text.trim().to_owned();
+                    out.push(Row {
+                        key,
+                        body: match i.kind {
+                            Kind::User if i.command == "output" => Body::Note(text),
+                            Kind::User => Body::User { text, images: i.images.len() },
+                            Kind::Assistant => Body::Text { text, streaming: i.streaming },
+                            _ => Body::Note(text),
+                        },
+                    });
+                }
+            }
+        }
+        out.extend(fold(&mut work));
+        out.extend(self.sent.iter().map(|s| Row { key: s.key.clone(), body: Body::User { text: s.text.trim().to_owned(), images: 0 } }));
+        out
+    }
+}
+
+fn same(a: &str, b: &str) -> bool {
+    let words = |s: &str| s.split_whitespace().map(str::to_owned).collect::<Vec<_>>();
+    words(a) == words(b)
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Did {
+    Read,
+    Search,
+    Edit,
+    Run,
+    Agent,
+    Other,
+}
+
+fn did(t: &Tool) -> Did {
+    match t.name.to_ascii_lowercase().as_str() {
+        "read" | "read_file" | "view" | "notebookread" => Did::Read,
+        "grep" | "glob" | "ls" | "find" | "list_dir" | "search" | "websearch" | "webfetch" | "web_search" => Did::Search,
+        "edit" | "write" | "multiedit" | "notebookedit" | "apply_patch" | "str_replace" | "write_file" => Did::Edit,
+        "bash" | "shell" | "exec_command" | "local_shell" | "powershell" | "run_terminal_command" => Did::Run,
+        "task" | "agent" | "spawn_agent" => Did::Agent,
+        _ => Did::Other,
+    }
+}
+
+fn file(t: &Tool) -> &str {
+    ["file_path", "path", "notebook_path"].iter().find_map(|k| t.input.get(*k)?.as_str()).unwrap_or(&t.summary)
+}
+
+fn fold(work: &mut Vec<&Item>) -> Option<Row> {
+    let items = std::mem::take(work);
+    let key = format!("work-{}", items.first()?.id);
+    let mut parts = Vec::new();
+    // In the order they first happened.
+    let mut kinds: Vec<Did> = Vec::new();
+    for i in &items {
+        let d = did(&i.tool);
+        if !kinds.contains(&d) {
+            kinds.push(d);
+        }
+    }
+    for d in kinds {
+        let of: Vec<&Tool> = items.iter().map(|i| &i.tool).filter(|t| did(t) == d).collect();
+        let files = of.iter().map(|t| file(t)).collect::<HashSet<_>>().len();
+        parts.push(match d {
+            Did::Read => format!("读了 {files} 个文件"),
+            Did::Edit => format!("改了 {files} 个文件"),
+            Did::Search => format!("搜索了 {} 次", of.len()),
+            Did::Run => format!("运行了 {} 条命令", of.len()),
+            Did::Agent => format!("派出 {} 个子任务", of.len()),
+            Did::Other => format!("用了 {} 次工具", of.len()),
+        });
+    }
+    let steps = items
+        .iter()
+        .map(|i| {
+            let t = &i.tool;
+            let what = t.input.get("command").and_then(|c| c.as_str()).map_or_else(|| t.summary.clone(), str::to_owned);
+            Step {
+                key: i.id.clone(),
+                name: t.name.clone(),
+                what: if what.is_empty() { file(t).to_owned() } else { what },
+                detail: clip(&t.output(), 60),
+                failed: t.is_error,
+            }
+        })
+        .collect();
+    Some(Row { key, body: Body::Work { line: parts.join("，"), running: items.iter().any(|i| !i.tool.done), steps } })
+}
+
+/// The first `n` lines, each no longer than a screen shows.
+pub fn clip(s: &str, n: usize) -> String {
+    let s = s.trim_end();
+    let mut out: Vec<String> = s.lines().take(n).map(|l| l.chars().take(400).collect()).collect();
+    if s.lines().count() > n {
+        out.push("…".into());
+    }
+    out.join("\n")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::read;
+    use serde_json::json;
+
+    fn user(id: &str, text: &str) -> Item {
+        read(json!({"id": id, "kind": "user", "text": text})).unwrap()
+    }
+    fn says(id: &str, text: &str) -> Item {
+        read(json!({"id": id, "kind": "assistant", "text": text})).unwrap()
+    }
+    fn tool(id: &str, name: &str, path: &str, done: bool) -> Item {
+        read(json!({"id": id, "kind": "tool", "tool": {"name": name, "input": {"file_path": path}, "done": done}})).unwrap()
+    }
+    fn page(items: Vec<Item>, start: i64, end: i64) -> Page {
+        Page { items, start, end, queued: vec![] }
+    }
+    fn keys(c: &Chat) -> Vec<&str> {
+        c.rows.iter().map(|r| r.key.as_str()).collect()
+    }
+
+    #[test]
+    fn a_sent_message_keeps_its_row_when_the_agent_records_it() {
+        let mut c = Chat::new("p");
+        c.replace(page(vec![user("u1", "继续"), says("a1", "好")], 0, 10));
+        let k = c.send("继续");
+        assert_eq!(keys(&c), ["u1", "a1", &k], "an older message with the same words is not it");
+        c.upsert(vec![user("u2", "继续\n")], 12);
+        assert_eq!(keys(&c), ["u1", "a1", &k]);
+        assert!(c.sent.is_empty());
+        c.replace(page(vec![user("u1", "继续"), says("a1", "好"), user("u2", "继续"), says("a2", "在做")], 0, 20));
+        assert_eq!(keys(&c), ["u1", "a1", &k, "a2"], "and keeps it through a reload");
+    }
+
+    #[test]
+    fn a_stale_page_does_not_drop_a_message_just_sent() {
+        let mut c = Chat::new("p");
+        c.replace(page(vec![says("a1", "好")], 0, 10));
+        let k = c.send("跑一下测试");
+        c.replace(page(vec![says("a1", "好")], 0, 10));
+        assert_eq!(keys(&c), ["a1", &k]);
+        c.set_queued(vec![Queued { id: "q".into(), text: "跑一下测试".into() }]);
+        assert_eq!(keys(&c), ["a1"], "the queue shows it now");
+    }
+
+    #[test]
+    fn two_equal_messages_are_two_rows() {
+        let mut c = Chat::new("p");
+        c.replace(page(vec![], 0, 0));
+        let (a, b) = (c.send("ok"), c.send("ok"));
+        c.upsert(vec![user("u1", "ok")], 1);
+        assert_eq!(keys(&c), [&a, &b]);
+        c.upsert(vec![user("u2", "ok")], 2);
+        assert_eq!(keys(&c), [&a, &b]);
+    }
+
+    #[test]
+    fn a_new_page_keeps_what_was_scrolled_back_to() {
+        let mut c = Chat::new("p");
+        c.replace(page(vec![says("a3", "3")], 200, 300));
+        assert!(c.older);
+        c.prepend(page(vec![says("a1", "1"), says("a2", "2")], 0, 200));
+        c.replace(page(vec![says("a3", "3!"), says("a4", "4")], 200, 400));
+        assert_eq!(keys(&c), ["a1", "a2", "a3", "a4"]);
+        c.replace(page(vec![says("b1", "1")], 500, 600));
+        assert_eq!(keys(&c), ["b1"], "a page that doesn't join replaces all");
+    }
+
+    #[test]
+    fn work_folds_to_one_line_between_messages() {
+        let mut c = Chat::new("p");
+        c.replace(page(
+            vec![
+                user("u", "看看"),
+                tool("t1", "Read", "/a", true),
+                tool("t2", "Read", "/a", true),
+                tool("t3", "Bash", "", true),
+                says("a", "好了"),
+                tool("t4", "Edit", "/b", false),
+            ],
+            0,
+            1,
+        ));
+        let lines: Vec<_> = c
+            .rows
+            .iter()
+            .filter_map(|r| if let Body::Work { line, running, .. } = &r.body { Some((line.as_str(), *running)) } else { None })
+            .collect();
+        assert_eq!(lines, [("读了 1 个文件，运行了 1 条命令", false), ("改了 1 个文件", true)]);
+        assert_eq!(c.last_reply(), "好了");
+    }
+}

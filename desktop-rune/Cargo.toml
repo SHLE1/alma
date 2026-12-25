@@ -1,0 +1,46 @@
+[package]
+name = "alma"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Alma's desktop app for coding agents, drawn with Rune"
+
+[features]
+# Headless scenes and screenshots (`--snap`, `--script`); never in a build people run.
+dev = ["rune/tooling", "rune/png", "rune/embedded-fonts", "rune/cpu-boot"]
+
+[dependencies]
+rune = { git = "https://github.com/anomalyco/rune", rev = "fe9b5cfd5409a32d66958d3ecad4645197ae2c75", default-features = false, features = [
+    "accessibility",
+    "desktop-shell",
+    "macos-standard-menus",
+    "metal-backend",
+    "native-file-dialog",
+    "partial-damage",
+    "retained-paint",
+    "svg",
+    "terminal-grid",
+    "text-edit",
+    "text-full",
+    "text-selection",
+    "uber-shaders",
+    "virtual-list",
+    "x11",
+] }
+rune-kit-core = { git = "https://github.com/anomalyco/rune", rev = "fe9b5cfd5409a32d66958d3ecad4645197ae2c75", default-features = false, features = ["markdown"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[profile.dev]
+opt-level = 1
+debug = false
+
+# What ships: small first, since nothing here is hot but text layout.
+[profile.release]
+opt-level = "z"
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = "symbols"
+
+[workspace]
