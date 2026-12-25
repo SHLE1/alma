@@ -156,6 +156,12 @@ impl Link {
         while w.alive() {
             match self.chat_once(w, pane) {
                 Ok(()) => wait = Duration::from_millis(500),
+                // A session just started has no transcript until it is spoken to.
+                Err(f) if matches!(f.code.as_str(), "no_agent_session" | "transcript_not_found") => {
+                    let p = pane.to_owned();
+                    self.ui.update_if(move |s, _| s.chat_of(&p).is_some_and(|c| std::mem::replace(&mut c.load, crate::chat::Load::Ready) != crate::chat::Load::Ready));
+                    wait = Duration::from_millis(500);
+                }
                 Err(f) => {
                     let p = pane.to_owned();
                     self.ui.update_if(move |s, _| s.chat_of(&p).is_some_and(|c| {
@@ -200,6 +206,11 @@ impl Link {
                     end = to.unwrap_or(end);
                     let items = read_list(v.get("items"));
                     change(Box::new(move |c| c.upsert(items, end)));
+                }
+                Some("live") => {
+                    let of = |k: &str| v.get(k).and_then(Value::as_str).unwrap_or_default().to_owned();
+                    let (id, text) = (of("id"), of("text"));
+                    change(Box::new(move |c| c.set_live(id, text)));
                 }
                 Some("queued") => {
                     let q = read_list(v.get("queued"));
