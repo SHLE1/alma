@@ -325,6 +325,11 @@ func (s *Service) searchChats(w http.ResponseWriter, r *http.Request, _ []byte, 
 	for _, h := range hits {
 		out = append(out, obj("pane", h.Pane, "snippet", h.Snippet))
 	}
+	if q["archived"] == "1" {
+		for _, h := range s.Runtime.searchArchived(r.Context(), query, 60) {
+			out = append(out, obj("archived", h.Pane, "snippet", h.Snippet))
+		}
+	}
 	httpx.JSON(w, r, http.StatusOK, obj("hits", out))
 	return nil
 }

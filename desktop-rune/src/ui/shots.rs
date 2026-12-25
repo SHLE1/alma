@@ -140,7 +140,7 @@ impl Ui {
     /// Words that were not sent go back to where they were written, unless
     /// new ones were typed there meanwhile.
     pub(super) fn give_back(&mut self, to: &str, text: &str) {
-        let blank = self.drafts.get(to).is_none_or(|d| d.text.is_empty()) && self.shots.get(to).is_none_or(Vec::is_empty);
+        let blank = self.drafts.get(to).is_none_or(|d| d.text.trim().is_empty()) && self.shots.get(to).is_none_or(Vec::is_empty);
         if blank {
             self.write(to, text);
         }

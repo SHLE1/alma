@@ -64,6 +64,10 @@ pub struct Chat {
     sends: u64,
     /// The pictures that went with them, by row key.
     shots: HashMap<String, Vec<String>>,
+    session: String,
+    /// The session a rewind left: until the agent is known to be in the new
+    /// one, pages still come from it, with what was taken back.
+    left: String,
     /// Folded rows opened by the person, by row key.
     pub open: HashSet<String>,
     /// Changes with every change to `rows`.
@@ -107,6 +111,13 @@ impl Chat {
 
     /// A page fetched just now: the truth for everything from its start on.
     pub fn replace(&mut self, page: Page) {
+        if !page.session.is_empty() {
+            if page.session == self.left {
+                return;
+            }
+            self.left.clear();
+            self.session.clone_from(&page.session);
+        }
         // What was scrolled back to stays, when the page continues it.
         let kept = if self.start < page.start {
             page.items.first().and_then(|f| self.items.iter().position(|i| i.id == f.id))
@@ -171,6 +182,27 @@ impl Chat {
     pub fn unsend(&mut self, key: &str) {
         self.sent.retain(|s| s.key != key);
         self.settle();
+    }
+
+    /// The agent's own item behind a row of words, once there is one.
+    pub fn item_of(&self, row: &str) -> Option<&Item> {
+        self.items.iter().rev().find(|i| self.keys.get(&i.id).unwrap_or(&i.id) == row)
+    }
+
+    /// Rewound to before the item `id`: it and all after it are gone.
+    pub fn cut(&mut self, id: &str) {
+        if let Some(at) = self.items.iter().position(|i| i.id == id) {
+            self.items.truncate(at);
+            self.sent.clear();
+            self.live = None;
+            self.left = std::mem::take(&mut self.session);
+            self.settle();
+        }
+    }
+
+    /// Rewound, and nothing said since: a new session has no chat to read yet.
+    pub fn rewound(&self) -> bool {
+        !self.left.is_empty()
     }
 
     pub fn set_on(&mut self, v: &Value) {
@@ -436,7 +468,7 @@ mod tests {
         read(json!({"id": id, "kind": "tool", "tool": {"name": name, "input": {"file_path": path}, "done": done}})).unwrap()
     }
     fn page(items: Vec<Item>, start: i64, end: i64) -> Page {
-        Page { items, start, end, queued: vec![] }
+        Page { items, start, end, ..Page::default() }
     }
     fn keys(c: &Chat) -> Vec<&str> {
         c.rows.iter().map(|r| r.key.as_str()).collect()
@@ -485,6 +517,25 @@ mod tests {
         assert_eq!(keys(&c), ["a1", &k]);
         c.set_queued(vec![Queued { id: "q".into(), text: "跑一下测试".into() }]);
         assert_eq!(keys(&c), ["a1"], "the queue shows it now");
+    }
+
+    #[test]
+    fn a_rewound_message_goes_with_all_after_it() {
+        let mut c = Chat::new("p");
+        let of = |s: &str, items| Page { session: s.into(), ..page(items, 0, 10) };
+        c.replace(of("old", vec![user("u1", "一"), says("a1", "好")]));
+        let k = c.send("二", 0.0);
+        assert_eq!(c.item_of(&k), None, "nothing to rewind to until the agent has it");
+        c.upsert(vec![user("u2", "二"), says("a2", "好")], 20);
+        assert_eq!(c.item_of(&k).unwrap().id, "u2");
+        c.cut("u2");
+        assert_eq!(keys(&c), ["u1", "a1"]);
+        c.replace(of("old", vec![user("u1", "一"), says("a1", "好"), user("u2", "二"), says("a2", "好")]));
+        assert_eq!(keys(&c), ["u1", "a1"], "the old session's page brings nothing back");
+        c.replace(of("new", vec![user("u1", "一"), says("a1", "好"), user("u3", "三")]));
+        assert_eq!(keys(&c), ["u1", "a1", "u3"]);
+        c.cut("gone");
+        assert_eq!(keys(&c).len(), 3);
     }
 
     #[test]

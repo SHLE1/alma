@@ -159,11 +159,16 @@ func (r *Runtime) rewindNow(pane, message, mode string) (*jsonx.Object, error) {
 
 	file := found.t.Path
 	now := time.UnixMilli(int64(r.o.Now()))
+	// Before the first message there is no conversation to open: Claude
+	// exits on a session without one ("No conversation found"), so the agent
+	// starts anew, as Branch does.
+	fresh := found.index == 0
 	var fork Fork
-	switch found.t.Format {
-	case herdrtranscript.Codex:
+	switch {
+	case fresh:
+	case found.t.Format == herdrtranscript.Codex:
 		fork, err = ForkCodex(file, point.At, "", now)
-	case herdrtranscript.Pi:
+	case found.t.Format == herdrtranscript.Pi:
 		fork, err = ForkPi(file, point.ID, "", now)
 	default:
 		fork, err = ForkClaude(file, point.At, "")
@@ -171,12 +176,16 @@ func (r *Runtime) rewindNow(pane, message, mode string) (*jsonx.Object, error) {
 	if err != nil {
 		return nil, err
 	}
-	logf("%s forked %s → %s", found.agent, filepath.Base(file), filepath.Base(fork.File))
+	if !fresh {
+		logf("%s forked %s → %s", found.agent, filepath.Base(file), filepath.Base(fork.File))
+	}
 	d := AgentDeps{Call: r.Calls.Call, Pause: r.Calls.pause, Kill: r.Calls.Kill, SessionOf: r.Calls.SessionOf}
 	r.setRestarting(pane, true)
 	launch, err := SleepAgent(d, pane, nil)
 	if err != nil {
-		_ = os.Remove(fork.File)
+		if !fresh {
+			_ = os.Remove(fork.File)
+		}
 		return nil, err
 	}
 	files, hasFiles := 0.0, false
@@ -192,6 +201,13 @@ func (r *Runtime) rewindNow(pane, message, mode string) (*jsonx.Object, error) {
 	launch.Session = fork.Session
 	if _, err := StartSession(d.Call, d.Pause, r.Calls.randHex, pane, launch); err != nil {
 		return nil, err
+	}
+	if fresh {
+		if hasFiles {
+			result.Set("files", files)
+		}
+		logf("%s started anew", found.agent)
+		return result, nil
 	}
 	// The chat follows the new session now, not once the agent's hook says so.
 	var report *jsonx.Object
