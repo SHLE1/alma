@@ -10,7 +10,7 @@ use crate::icons;
 use crate::model::{Workspace, agent_name};
 use crate::theme::*;
 use crate::ui::prefs::{COMMANDS, Command, Install, Page};
-use crate::ui::{Online, Permission, Ui, base, project_name, since};
+use crate::ui::{Online, Permission, Ui, base, project_at, project_name, since};
 
 const PAGES: &[(Page, &str, &Icon)] = &[
     (Page::General, "通用", &icons::SLIDERS),
@@ -331,7 +331,7 @@ fn archive(s: &Ui, t: &'static Theme) -> El {
             .pr(8.0)
             .gap(4.0)
             .center_y()
-            .child(col().grow(1.0).shrink().min_w(0.0).child(text(a.title.as_str()).font(BODY).color(t.fg).truncate()).child(word(t, base(&a.cwd)).truncate()))
+            .child(col().grow(1.0).shrink().min_w(0.0).child(text(a.title.as_str()).font(BODY).color(t.fg).truncate()).child(word(t, project_at(&a.cwd)).truncate()))
             .child(word(t, since(s.now() - a.archived_at)))
             .child(el().w(6.0))
             .child(

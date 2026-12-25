@@ -901,6 +901,13 @@ func (h *hubSession) failIfTrustPrompt(pane string) error {
 		return err
 	}
 	q := trustPrompt(screen)
+	if _, asks := trustKey(screen, false); (q != "" || asks) && h.s.TrustFolders {
+		h.trustTask(pane)
+		if screen, err = h.screenText(pane); err != nil {
+			return err
+		}
+		q = trustPrompt(screen)
+	}
 	if q == "" {
 		return nil
 	}

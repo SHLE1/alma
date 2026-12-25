@@ -168,6 +168,7 @@ fn asked(q: &str) -> Cow<'_, str> {
     let q = q.trim();
     match q {
         "Trust this folder?" => return "信任这个文件夹？".into(),
+        "Trust this repository?" => return "信任这个仓库？".into(),
         "Do you want to proceed?" => return "继续？".into(),
         _ => {}
     }
@@ -296,6 +297,7 @@ fn place(s: &Ui, t: &'static Theme, new: bool) -> Vec<El> {
     // The header has the project's name; the branch says more, where there is one.
     vec![match s.standing().filter(|g| !g.branch.is_empty()) {
         Some(g) => word(icon(&icons::BRANCH, 14.0).color(t.mute), &g.branch),
+        None if s.project(p).is_empty() => return vec![],
         None => word(icon(&icons::FOLDER_BLUE, 14.0), s.project(p)),
     }]
 }
@@ -326,6 +328,23 @@ pub fn hero(s: &Ui, t: &'static Theme) -> El {
             .child(super::button(t, "project", "添加项目", true).on_press(|s: &mut Ui, tx: &mut Tx| s.add_project(tx)));
     };
     let name = project_name(w);
+    // Without one the question is whole, and the way to a project under it.
+    if w.is_home() {
+        return col().key("hero").w_full().items_center().gap(6.0).mb(16.0).child(text("想做什么？").font(HERO).color(t.fg)).child(
+            row()
+                .key("project")
+                .h(28.0)
+                .px(8.0)
+                .gap(4.0)
+                .center_y()
+                .radius(8.0)
+                .hover(t.hover)
+                .press(t.row)
+                .child(text("选择项目").font(BODY).color(t.mute))
+                .child(icon(&icons::DOWN, 12.0).color(t.mute))
+                .on_press(|s: &mut Ui| toggle_menu(s, Menu::Project)),
+        );
+    }
     let (ink, tint) = hue(t, name);
     let two: String = name.chars().take(2).collect::<String>().to_uppercase();
     line.gap(4.0)
@@ -430,9 +449,9 @@ fn menus(s: &Ui, t: &'static Theme, new: bool, agent: &str) -> Option<El> {
         Menu::Project => menu(t, "project", Side::Bottom, Align::Center, 240.0)
             .children(s.snap.workspaces.iter().map(|w| {
                 let id = w.workspace_id.clone();
-                let e = item(t, format!("in-{id}"), &icons::FOLDER_BLUE, project_name(w), id == s.fresh.workspace);
+                let e = item(t, format!("in-{id}"), if w.is_home() { &icons::CHAT } else { &icons::FOLDER_BLUE }, project_name(w), id == s.fresh.workspace);
                 // One with sessions stays: closing it would close them.
-                let bare = !s.snap.panes.iter().any(|p| p.workspace_id == id);
+                let bare = !w.is_home() && !s.snap.panes.iter().any(|p| p.workspace_id == id);
                 let e = e.hover_group().children(bare.then(|| {
                     let id = id.clone();
                     row().key("drop").size(24.0, 24.0).radius(6.0).center().hover(t.fill).group_opacity(0.0, 1.0).help("移除").label("移除").child(icon(&icons::CLOSE, 14.0).color(t.mute)).on_press(move |s: &mut Ui| s.drop_project(&id))

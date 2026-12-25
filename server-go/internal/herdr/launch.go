@@ -274,6 +274,9 @@ func (s *Service) launchSteps(req launchReq) (pane, promptError string, typed, h
 			target = name
 		}
 	}
+	if promptError == "" && req.agent != "" {
+		s.trustLaunch(pane, req.agent)
+	}
 	if promptError == "" && req.prompt != "" {
 		say("send", "")
 		if req.agent == "agy" && s.launchInputBox(pane) {

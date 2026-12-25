@@ -11,7 +11,7 @@ use crate::agents::{Models, Pick};
 use crate::ansi;
 use crate::chat::{Body, Chat, Load, Turn};
 use crate::link::{self, Link, Watch};
-use crate::model::{AgentStatus, Archived, Changes, Child, Pane, Prompt, Snapshot, Workspace, read, read_list};
+use crate::model::{AgentStatus, Archived, Changes, Child, Pane, Prompt, Snapshot, Workspace, is_home, read, read_list};
 use crate::net::{Failed, enc};
 use crate::theme::TERM;
 
@@ -181,6 +181,8 @@ pub struct Node {
 pub struct Fresh {
     pub agent: String,
     pub workspace: String,
+    /// The sessions there were when the one on its way was sent off.
+    pub before: Vec<String>,
     pub mode: Permission,
     /// The model chosen for each agent.
     pub picks: HashMap<String, Pick>,
@@ -324,9 +326,14 @@ impl Ui {
         self.snap.workspaces.iter().find(|w| w.workspace_id == id)
     }
 
+    /// The project a session is of, "" for one in the home folder.
     pub fn project<'a>(&'a self, p: &'a Pane) -> &'a str {
         let w = self.workspace(&p.workspace_id);
-        w.map(project_name).filter(|n| !n.is_empty()).unwrap_or_else(|| base(&p.cwd))
+        match w {
+            Some(w) if w.is_home() => "",
+            Some(w) if !project_name(w).is_empty() => project_name(w),
+            _ => project_at(&p.cwd),
+        }
     }
 
     pub fn helpers(&self, id: &str) -> usize {
@@ -364,11 +371,16 @@ impl Ui {
         }
     }
 
+    /// A session still being opened: it may ask, and be answered, on its way.
+    fn coming(&self, p: &Pane) -> bool {
+        self.fresh.busy && p.parent_pane_id.is_empty() && !self.fresh.before.contains(&p.pane_id)
+    }
+
     pub fn sections(&self) -> Sections<'_> {
         let mut s = Sections::default();
         let find = self.search.as_ref().map(|t| t.text.trim().to_lowercase()).unwrap_or_default();
         for p in &self.snap.panes {
-            if self.snap.panes.iter().any(|q| q.pane_id == p.parent_pane_id) || !find.is_empty() && !p.title().to_lowercase().contains(&find) && !self.project(p).to_lowercase().contains(&find) {
+            if self.coming(p) || self.snap.panes.iter().any(|q| q.pane_id == p.parent_pane_id) || !find.is_empty() && !p.title().to_lowercase().contains(&find) && !self.project(p).to_lowercase().contains(&find) {
                 continue;
             }
             match p.agent_status {
@@ -791,8 +803,15 @@ pub fn base(path: &str) -> &str {
     path.trim_end_matches(['/', '\\']).rsplit(['/', '\\']).next().unwrap_or(path)
 }
 
+/// The project a folder is, by name: the home folder is none.
+pub fn project_at(path: &str) -> &str {
+    if is_home(path) { "" } else { base(path) }
+}
+
+/// A project's name; the home folder stands for having none, as T3's scratch
+/// project does.
 pub fn project_name(w: &Workspace) -> &str {
-    if w.label.is_empty() { base(&w.folder) } else { &w.label }
+    if w.is_home() { "无项目" } else if w.label.is_empty() { base(&w.folder) } else { &w.label }
 }
 
 /// How long ago, as the sidebar says it. `ago` in milliseconds.

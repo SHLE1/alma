@@ -84,7 +84,7 @@ func New(o Options) *Core {
 	if ro.WorktreesDir == nil {
 		ro.WorktreesDir = func() string { return worktreedir.Override(c.prefs.get().WorktreesDir) }
 	}
-	c.svc = &herdr.Service{DataDir: o.DataDir, PreferredAgent: func() string { return c.prefs.get().Agent }}
+	c.svc = &herdr.Service{DataDir: o.DataDir, TrustFolders: true, PreferredAgent: func() string { return c.prefs.get().Agent }}
 	ro.Muted = c.svc.Muted
 	c.o.Runtime = ro
 	rt := herdr.NewRuntime(ro)

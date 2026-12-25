@@ -98,6 +98,9 @@ type Service struct {
 	// Idle (G22, g22idle.go) is the idle child's environment, for info and
 	// setup on a machine with no herdr; nil leaves them to Node.
 	Idle IdleFunc
+	// TrustFolders answers an agent's "do you trust this folder?" in the
+	// folders the person chose (trust.go).
+	TrustFolders bool
 	// Runtime is the Go herdr runtime, Hub its RuntimeHub; nil leaves the
 	// archive routes to Node (archive_routes.go).
 	Runtime *Runtime

@@ -7,7 +7,7 @@ use crate::icons;
 use crate::model::{AgentStatus, Pane};
 use crate::theme::*;
 use crate::ui::prefs::Command;
-use crate::ui::{Found, Menu, Place, Ui, base, since};
+use crate::ui::{Found, Menu, Place, Ui, project_at, since};
 
 pub const WIDTH: f32 = 272.0;
 
@@ -59,7 +59,7 @@ fn sessions(s: &Ui, t: &'static Theme) -> El {
         if s.show_done {
             list = list.children(s.archived.iter().take(100).map(|a| {
                 let id = a.id.clone();
-                slim(t, base(&a.cwd), &a.title, &since(s.now() - a.archived_at)).key(format!("done-{id}")).on_press(move |s: &mut Ui| s.reopen(&id))
+                slim(t, project_at(&a.cwd), &a.title, &since(s.now() - a.archived_at)).key(format!("done-{id}")).on_press(move |s: &mut Ui| s.reopen(&id))
             }));
         }
     }
@@ -78,7 +78,7 @@ fn results(s: &Ui, t: &'static Theme) -> El {
     list.children(found.iter().enumerate().map(|(i, f)| {
         let (id, e, words) = match f {
             Found::Live(p, words) => (&p.pane_id, slim(t, s.project(p), p.title(), &status(s, t, p).1), words),
-            Found::Archived(a, words) => (&a.id, slim(t, base(&a.cwd), &a.title, &since(s.now() - a.archived_at)), words),
+            Found::Archived(a, words) => (&a.id, slim(t, project_at(&a.cwd), &a.title, &since(s.now() - a.archived_at)), words),
         };
         let mut r = col().key(id.clone()).w_full().radius(8.0).child(e);
         if !words.is_empty() {
@@ -226,33 +226,36 @@ fn card(s: &Ui, t: &'static Theme, p: &Pane) -> El {
     let quiet = !on && matches!(p.agent_status, AgentStatus::Working | AgentStatus::Idle | AgentStatus::Unknown);
     let (sign, word) = status(s, t, p);
     let id = p.pane_id.clone();
-    let mut top = row().w_full().h(20.0).gap(8.0).center_y().child(mark(t, s.project(p))).child(text(s.project(p)).font(SMALL).color(t.mute).grow(1.0).truncate());
+    let project = s.project(p);
+    let name = match name_field(s, t, &p.pane_id, true) {
+        Some(field) => field.grow(1.0),
+        None => text(p.title()).font(BODY).color(if quiet { t.sub } else { t.fg }).grow(1.0).truncate(),
+    };
+    let logo = if quiet && p.agent_status != AgentStatus::Working { icons::quiet(t, p.kind(), 15.0) } else { icons::logo(t, p.kind(), 15.0) };
+    let mut signs = row().gap(8.0).center_y();
     if s.pinned(p) {
-        top = top.child(icon(&icons::PIN, 12.0).color(t.mute));
+        signs = signs.child(icon(&icons::PIN, 12.0).color(t.mute));
     }
     let helpers = s.helpers(&p.pane_id);
     if helpers > 0 {
-        top = top.child(row().gap(3.0).center_y().child(icon(&icons::BOT, 14.0).color(t.mute)).child(text(helpers.to_string()).font(SMALL).color(t.mute)));
+        signs = signs.child(row().gap(3.0).center_y().child(icon(&icons::BOT, 14.0).color(t.mute)).child(text(helpers.to_string()).font(SMALL).color(t.mute)));
     }
     if let Some(i) = sign {
-        top = top.child(row().gap(6.0).center_y().child(i).child(text(word).font(LABEL).color(t.mute)));
-    } else {
-        top = top.child(text(word).font(SMALL).color(t.mute));
+        signs = signs.child(row().gap(6.0).center_y().child(i).child(text(word).font(LABEL).color(t.mute)));
+    } else if !word.is_empty() {
+        signs = signs.child(text(word).font(SMALL).color(t.mute));
     }
-    let body = col().w_full().px(10.0).py(9.0).gap(5.0).radius(10.0).continuous_corners().border(1.0, Color::TRANSPARENT).child(top).child(
-        row()
-            .w_full()
-            .h(20.0)
-            .gap(6.0)
-            .center_y()
-            .child(match name_field(s, t, &p.pane_id, true) {
-                Some(field) => field.grow(1.0),
-                None => text(p.title()).font(BODY).color(if quiet { t.sub } else { t.fg }).grow(1.0).truncate(),
-            })
-            .child(if quiet && p.agent_status != AgentStatus::Working { icons::quiet(t, p.kind(), 15.0) } else { icons::logo(t, p.kind(), 15.0) }),
-    );
-    let body = if on { super::raised(t, body, 10.0) } else { body.hover(t.hover).press(t.row) };
-    col().key(p.pane_id.clone()).w_full().py(1.0).child(body.key("card").label(p.title().to_owned()).on_press(move |s: &mut Ui, tx: &mut Tx| s.open(&id, tx)).on_secondary_press(ask_menu(p.pane_id.clone())))
+    let line = || row().w_full().h(20.0).gap(8.0).center_y();
+    let body = col().w_full().px(10.0).py(8.0).gap(3.0).radius(10.0).continuous_corners().border(1.0, Color::TRANSPARENT);
+    // Without a project there is nothing for a line of its own.
+    let body = if project.is_empty() {
+        body.child(line().child(name).child(signs).child(logo))
+    } else {
+        body.child(line().child(mark(t, project)).child(text(project).font(SMALL).color(t.mute).grow(1.0).truncate()).child(signs)).child(line().child(name).child(logo))
+    };
+    // Each stands on a ground of its own, so that where one ends is plain.
+    let body = if on { super::raised(t, body, 10.0) } else { body.fill(t.hover).hover(t.row).press(t.row) };
+    col().key(p.pane_id.clone()).w_full().pb(4.0).child(body.key("card").label(p.title().to_owned()).on_press(move |s: &mut Ui, tx: &mut Tx| s.open(&id, tx)).on_secondary_press(ask_menu(p.pane_id.clone())))
 }
 
 fn slim(t: &'static Theme, project: &str, title: &str, when: &str) -> El {
@@ -264,7 +267,7 @@ fn slim(t: &'static Theme, project: &str, title: &str, when: &str) -> El {
         .center_y()
         .radius(8.0)
         .hover(t.hover)
-        .child(mark(t, project))
+        .child(if project.is_empty() { row().size(18.0, 18.0).center().child(icon(&icons::CHAT, 15.0).color(t.mute)) } else { mark(t, project) })
         .child(text(title).font(BODY).color(t.mute).grow(1.0).truncate())
         .child(text(when).font(SMALL).color(t.mute))
 }

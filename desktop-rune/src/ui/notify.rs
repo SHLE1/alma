@@ -37,7 +37,7 @@ impl Ui {
         let quiet = |p: &Pane| self.set.muted.contains(&p.workspace_id) || self.muted_tabs.contains(&p.tab_id) || focused && self.current().is_some_and(|c| c.pane_id == p.pane_id);
         next.panes
             .iter()
-            .filter(|p| !p.kind().is_empty() && !quiet(p))
+            .filter(|p| !p.kind().is_empty() && !self.coming(p) && !quiet(p))
             .filter_map(|p| {
                 let was = self.pane(&p.pane_id)?.agent_status;
                 let what = match p.agent_status {

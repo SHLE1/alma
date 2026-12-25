@@ -66,6 +66,7 @@ line!(SLIDERS, r#"<path d="M2 5h6M11.500 5H14M2 11h2.500M8 11h6"/><circle cx="9.
 line!(KEYS, r#"<rect x="1.750" y="4" width="12.500" height="8" rx="1.500"/><path d="M4.500 6.750v.1M7 6.750v.1M9.300 6.750v.1M11.600 6.750v.1M5.500 9.500h5"/>"#);
 line!(DOTS, r#"<circle cx="3.5" cy="8" r="1.1" fill="currentColor" stroke="none"/><circle cx="8" cy="8" r="1.1" fill="currentColor" stroke="none"/><circle cx="12.5" cy="8" r="1.1" fill="currentColor" stroke="none"/>"#);
 
+line!(CHAT, r#"<path d="M13.500 8a5.500 5.500 0 0 1-8 4.900L2.500 13.500l.7-2.800A5.500 5.500 0 1 1 13.500 8z"/>"#);
 line!(GLOBE, r#"<circle cx="8" cy="8" r="6"/><path d="M2 8h12M8 2c2 1.800 2.800 3.800 2.800 6S10 12.200 8 14C6 12.200 5.200 10.200 5.200 8S6 3.800 8 2z"/>"#);
 
 /// A folder, as the system draws one.

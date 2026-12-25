@@ -85,6 +85,7 @@ impl Ui {
             return;
         }
         self.fresh.busy = true;
+        self.fresh.before = self.snap.panes.iter().map(|p| p.pane_id.clone()).collect();
         self.sent();
         self.leave();
         let id = format!("rune-{:.0}", self.now());
@@ -95,7 +96,7 @@ impl Ui {
         self.place = Place::Chat;
         self.starting = Some(Starting {
             agent: self.fresh.agent.clone(),
-            project: self.workspace(&self.fresh.workspace).map(|w| project_name(w).to_owned()).unwrap_or_default(),
+            project: self.workspace(&self.fresh.workspace).filter(|w| !w.is_home()).map(|w| project_name(w).to_owned()).unwrap_or_default(),
             title: crate::shots::line(&text),
         });
         tx.focus_when_shown("composer", false);

@@ -25,6 +25,17 @@ pub const ALL: &[(&str, fn(&mut Ui))] = &[
     ("permission", permission),
     ("model", model),
     ("new", new),
+    ("home", home),
+    ("home-chat", |s| {
+        open(s, "2", json!([{"id": "u", "kind": "user", "text": "列出这里的文件"}, {"id": "a", "kind": "assistant", "text": "一共 12 个。"}]));
+        home(s);
+        s.sel = "2".into();
+        s.place = Place::Chat;
+    }),
+    ("home-menu", |s| {
+        home(s);
+        s.menu = Some(Menu::Project);
+    }),
     ("new-model", |s| {
         new(s);
         s.menu = Some(Menu::Model);
@@ -253,6 +264,24 @@ fn permission(s: &mut Ui) {
 
 fn new(s: &mut Ui) {
     base(s);
+}
+
+/// Sessions without a project, beside one with.
+fn home(s: &mut Ui) {
+    base(s);
+    let pane = |id: &str, ws: &str, title: &str, status: &str, ago: f64| json!({"pane_id": id, "tab_id": format!("t{id}"), "workspace_id": ws, "agent": "claude", "terminal_title_stripped": title, "agent_status": status, "last_active": NOW - ago * MIN, "cwd": "~"});
+    s.snap = Snapshot::read(&json!({
+        "workspaces": [{"workspace_id": "h", "label": "~", "folder": "~"}, {"workspace_id": "a", "label": "alma", "folder": "/src/alma", "git_repo": true}],
+        "panes": [
+            pane("1", "h", "Claude Code", "idle", 0.0),
+            pane("2", "h", "文件夹文件列表", "idle", 1.0),
+            pane("3", "a", "统一错误提示", "done", 6.0),
+            pane("4", "h", "测试测试", "done", 6.0),
+            pane("5", "h", "整理下载目录", "blocked", 6.0),
+            {"pane_id": "9", "tab_id": "t9", "workspace_id": "h", "agent": "", "cwd": "~"},
+        ],
+    }));
+    s.fresh.workspace = "h".into();
 }
 
 fn model(s: &mut Ui) {

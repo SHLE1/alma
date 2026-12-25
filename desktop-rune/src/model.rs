@@ -69,7 +69,17 @@ pub struct Workspace {
     pub worktree_setting: WorktreeSetting,
 }
 
+pub fn is_home(path: &str) -> bool {
+    static HOME: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| std::env::home_dir().map(|h| h.to_string_lossy().trim_end_matches(['/', '\\']).to_owned()).unwrap_or_default());
+    path == "~" || !HOME.is_empty() && path.trim_end_matches(['/', '\\']) == *HOME
+}
+
 impl Workspace {
+    /// The home folder: where a session without a project runs.
+    pub fn is_home(&self) -> bool {
+        self.label == "~" || is_home(&self.folder)
+    }
+
     /// A project in git, and not a worktree of another.
     pub fn is_repo(&self) -> bool {
         self.git_repo && self.worktree_of.is_empty()
@@ -217,7 +227,9 @@ impl Pane {
             .into_iter()
             .map(|s| s.trim())
             .find(|s| !s.is_empty())
-            .unwrap_or_else(|| if self.kind().is_empty() { "终端" } else { agent_name(self.kind()) })
+            // What Claude calls a session it has no name for yet.
+            .map(|s| if s == "Claude Code" { "新会话" } else { s })
+            .unwrap_or_else(|| if self.kind().is_empty() { "终端" } else { "新会话" })
     }
 }
 
