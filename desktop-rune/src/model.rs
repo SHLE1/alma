@@ -34,8 +34,25 @@ pub struct Snapshot {
 
 impl Snapshot {
     pub fn read(v: &Value) -> Snapshot {
-        Snapshot { workspaces: read_list(v.get("workspaces")), panes: read_list(v.get("panes")) }
+        let mut panes: Vec<Pane> = read_list(v.get("panes"));
+        // A name given to a session (a thread's title, a swarm member's) is its tab's.
+        for t in read_list::<Tab>(v.get("tabs")) {
+            if t.label.is_empty() || t.label == "main" || t.label.bytes().all(|b| b.is_ascii_digit()) {
+                continue;
+            }
+            for p in panes.iter_mut().filter(|p| p.tab_id == t.tab_id && p.label.is_empty()) {
+                p.label.clone_from(&t.label);
+            }
+        }
+        Snapshot { workspaces: read_list(v.get("workspaces")), panes }
     }
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct Tab {
+    tab_id: String,
+    label: String,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
@@ -56,6 +73,18 @@ pub enum AgentStatus {
     #[default]
     #[serde(other)]
     Unknown,
+}
+
+impl AgentStatus {
+    /// The same state in a thread's words (`Child::state`), "" when not known.
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Blocked => "needs_you",
+            Self::Working => "working",
+            Self::Done => "done",
+            Self::Idle | Self::Unknown => "",
+        }
+    }
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
@@ -296,6 +325,15 @@ mod tests {
         assert_eq!(s.panes.len(), 2, "one unreadable pane doesn't cost the others");
         assert_eq!(s.panes[0].agent_status, AgentStatus::Unknown);
         assert_eq!(s.panes[1].title(), "修复");
+    }
+
+    #[test]
+    fn a_session_goes_by_its_tabs_name() {
+        let s = Snapshot::read(&json!({
+            "tabs": [{"tab_id": "a", "label": "verifier"}, {"tab_id": "b", "label": "2"}],
+            "panes": [{"pane_id": "p", "tab_id": "a", "turn_title": "x"}, {"pane_id": "q", "tab_id": "b", "turn_title": "y"}],
+        }));
+        assert_eq!((s.panes[0].title(), s.panes[1].title()), ("verifier", "y"));
     }
 
     /// GET /api/herdr/pending's, as alma-core writes it.

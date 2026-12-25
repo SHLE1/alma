@@ -14,8 +14,9 @@ use crate::ui::{Diff, Node, Panel, Ui, base};
 pub fn view(s: &Ui, p: &Panel, t: &'static Theme) -> El {
     let (w, name, extra, body) = match p {
         Panel::Children => {
-            let done = s.children.iter().filter(|c| matches!(c.state.as_str(), "done" | "idle")).count();
-            (320.0, "子任务".to_owned(), Some(text(format!("{done}/{}", s.children.len())).font(BODY).color(t.mute)), list("children").children(s.children.iter().map(|c| child(t, c))))
+            let all = s.threads();
+            let done = all.iter().filter(|c| matches!(c.state.as_str(), "done" | "idle")).count();
+            (320.0, "子任务".to_owned(), Some(text(format!("{done}/{}", all.len())).font(BODY).color(t.mute)), list("children").children(all.iter().map(|c| child(t, c))))
         }
         Panel::Changes { of, open } => {
             let sum = of.as_ref().map(|c| counts(t, c.add, c.del));

@@ -72,7 +72,7 @@ fn header(s: &Ui, t: &'static Theme, lead: f32, trail: f32, shell: bool) -> El {
         .children(side_button(s, t))
         .child(text(project).font(BODY).color(t.mute))
         .child(text(title).font(STRONG).color(t.fg).grow(1.0).truncate());
-    if !s.children.is_empty() {
+    if !s.threads().is_empty() {
         let on = matches!(s.panel, Some(Panel::Children));
         bar = bar.child(tool(t, "children", &icons::BRANCH, "子任务", on).on_press(|s: &mut Ui| {
             s.panel = if matches!(s.panel, Some(Panel::Children)) { None } else { Some(Panel::Children) };

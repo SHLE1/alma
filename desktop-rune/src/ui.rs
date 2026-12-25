@@ -200,6 +200,37 @@ impl Ui {
         self.snap.panes.iter().filter(|p| p.parent_pane_id == id).count()
     }
 
+    /// What the open session handed out: a lead's threads, and the sessions
+    /// started under it, as they are now.
+    pub fn threads(&self) -> Vec<Child> {
+        let mut all = self.children.clone();
+        for c in &mut all {
+            let now = c.pane().and_then(|id| self.pane(id)).map(|p| p.agent_status.word());
+            if let Some(now) = now.filter(|w| !w.is_empty()) {
+                c.state = now.to_owned();
+            }
+        }
+        for p in self.snap.panes.iter().filter(|p| !self.sel.is_empty() && p.parent_pane_id == self.sel) {
+            if !all.iter().any(|c| c.pane() == Some(p.pane_id.as_str())) {
+                all.push(Child {
+                    reference: format!("herdr:{}", p.pane_id),
+                    agent: p.kind().to_owned(),
+                    title: p.title().to_owned(),
+                    state: if p.agent_status == AgentStatus::Idle { "idle" } else { p.agent_status.word() }.to_owned(),
+                    archived: false,
+                });
+            }
+        }
+        all
+    }
+
+    /// The first thread of the open session brings its panel up.
+    fn show_threads(&mut self, had: bool) {
+        if !had && self.panel.is_none() && !self.threads().is_empty() {
+            self.panel = Some(Panel::Children);
+        }
+    }
+
     pub fn sections(&self) -> Sections<'_> {
         let mut s = Sections::default();
         let find = self.search.as_ref().map(|t| t.text.trim().to_lowercase()).unwrap_or_default();
@@ -345,7 +376,9 @@ impl Ui {
             return false;
         }
         let before = self.pane(&self.sel).map(|p| (p.agent_status, p.blocked_kind.clone()));
+        let had = !self.threads().is_empty();
         self.snap = snap;
+        self.show_threads(had);
         if self.workspace(&self.fresh.workspace).is_none() {
             self.fresh.workspace = self.snap.workspaces.first().map(|w| w.workspace_id.clone()).unwrap_or_default();
         }
@@ -417,11 +450,9 @@ impl Ui {
         l.get(format!("/api/lead/links?ref={}", enc(&format!("herdr:{pane}"))), move |s, r, _| {
             if let (Ok(v), true) = (r, s.sel == pane) {
                 let all: Vec<Child> = read_list(v.get("children"));
-                let had = !s.children.is_empty();
+                let had = !s.threads().is_empty();
                 s.children = all.into_iter().filter(|c| !c.archived).collect();
-                if !had && !s.children.is_empty() && s.panel.is_none() {
-                    s.panel = Some(Panel::Children);
-                }
+                s.show_threads(had);
             }
         });
     }
