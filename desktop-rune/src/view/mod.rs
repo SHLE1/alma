@@ -1,7 +1,9 @@
 //! The window, drawn from `Ui`.
 
+mod complete;
 mod composer;
 mod panel;
+mod queue;
 mod settings;
 mod side;
 mod talk;

@@ -28,11 +28,16 @@ line!(SIDE, r#"<rect x="2" y="3" width="12" height="10" rx="2"/><path d="M6 3v10
 line!(SEARCH, r#"<circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14 14"/>"#);
 line!(EDIT, r#"<path d="M8 2.5H3.5a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1V8"/><path d="M12.2 2.3l1.5 1.5L8.5 9 6.5 9.5 7 7.5z"/>"#);
 line!(GEAR, r#"<circle cx="8" cy="8" r="2.2"/><path d="M8 1.8v2M8 12.2v2M1.8 8h2M12.2 8h2M3.6 3.6 5 5M11 11l1.4 1.4M3.6 12.4 5 11M11 5l1.4-1.4"/>"#);
+line!(CLOCK, r#"<circle cx="8" cy="8" r="6"/><path d="M8 4.800V8l2.200 1.500"/>"#);
+line!(SPARK, r#"<path d="M8 2.200 9.500 6.500 13.800 8 9.500 9.500 8 13.800 6.500 9.500 2.200 8 6.500 6.500z"/>"#);
+line!(FILE, r#"<path d="M4 2h5.500L12.500 5v9H4z"/><path d="M9.200 2.200V5.300h3"/>"#);
+line!(SLASH, r#"<path d="M9.800 3 6.200 13"/>"#);
 line!(PLUS, r#"<path d="M8 3v10M3 8h10"/>"#);
 line!(SHIELD, r#"<path d="M8 1.8 13 3.8V8c0 3.2-2.2 5.2-5 6.3C5.2 13.2 3 11.2 3 8V3.8z"/><path d="m5.8 8 1.6 1.6 2.9-3"/>"#);
 line!(HALF, r#"<path d="M8 1.8 13 3.8V8c0 3.2-2.2 5.2-5 6.3C5.2 13.2 3 11.2 3 8V3.8z"/><path d="M8 1.8v12.5"/>"#);
 line!(OPEN, r#"<path d="M8 1.8 13 3.8V8c0 3.2-2.2 5.2-5 6.3C5.2 13.2 3 11.2 3 8V3.8z"/><path d="M2 2l12 12"/>"#);
 line!(UP, r#"<path d="M8 13V3M4 7l4-4 4 4"/>"#);
+line!(ABOVE, r#"<path d="M4 10l4-4 4 4"/>"#);
 line!(DOWN, r#"<path d="M4 6l4 4 4-4"/>"#);
 line!(RIGHT, r#"<path d="M6 4l4 4-4 4"/>"#);
 line!(BRANCH, r#"<circle cx="4.5" cy="4" r="1.6"/><circle cx="4.5" cy="12" r="1.6"/><circle cx="11.5" cy="5.5" r="1.6"/><path d="M4.5 5.6v4.8M11.5 7.1c0 2.4-3 2.4-7 3.3"/>"#);

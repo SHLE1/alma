@@ -6,6 +6,8 @@
 
 mod ansi;
 mod chat;
+mod clock;
+mod complete;
 mod icons;
 mod link;
 mod model;

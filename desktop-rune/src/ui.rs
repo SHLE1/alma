@@ -14,9 +14,11 @@ use crate::model::{AgentStatus, Archived, Changes, Child, Pane, Prompt, Snapshot
 use crate::net::{Failed, enc};
 use crate::theme::TERM;
 
+mod complete;
 mod compose;
 mod files;
 mod keys;
+mod queue;
 mod session;
 
 pub use keys::Input;
@@ -48,6 +50,8 @@ pub enum Menu {
     Agent,
     Project,
     Handoff,
+    /// When to send what is written.
+    Later,
     /// A session's own, under its header button.
     Session,
 }
@@ -159,6 +163,12 @@ pub struct Ui {
     pub panel: Option<Panel>,
 
     pub drafts: HashMap<String, TextEdit>,
+    /// Waiting messages open in the composer, by session.
+    pub edits: HashMap<String, queue::Edit>,
+    pub complete: complete::Complete,
+    /// A time being typed, to send at.
+    pub later: TextEdit,
+    pub all_waiting: bool,
     pub search: Option<TextEdit>,
     pub fresh: Fresh,
     pub menu: Option<Menu>,

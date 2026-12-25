@@ -105,6 +105,33 @@ pub struct Pane {
     pub parent_pane_id: String,
     pub blocked_kind: String,
     pub permission_mode: String,
+    pub send_queue: Waiting,
+    pub scheduled_send: Later,
+}
+
+/// Messages waiting for the agent to be done.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Waiting {
+    pub items: Vec<Held>,
+    /// None goes until the agent has worked again: it was stopped.
+    pub held: bool,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Held {
+    pub id: String,
+    pub text: String,
+    pub editing: bool,
+}
+
+/// The message waiting for a time; none when its text is empty.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Later {
+    pub text: String,
+    pub at: f64,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
