@@ -67,14 +67,14 @@ pub fn spans(s: &Ui, t: &'static Theme) -> Option<El> {
 pub fn line(s: &Ui, t: &'static Theme, path: &str, file: bool, i: usize, n: i64, body: El) -> El {
     let of = s.git.remark.as_ref().filter(|r| r.on(path, file));
     let on = of.is_some_and(|r| r.has(i));
-    let mut number = row().key("n").w(40.0).h(18.0).pr(8.0);
+    let mut number = row().key("n").w(44.0).h(18.0).pr(8.0);
     if n != 0 {
         let p = path.to_owned();
         number = number
             .label("评论")
-            .child(row().absolute(6.0, 1.0).size(16.0, 16.0).center().radius(4.0).fill(t.accent).group_opacity(0.0, 1.0).child(icon(&icons::PLUS, 12.0).color(t.on_accent)))
+            .child(row().absolute(22.0, 1.0).size(16.0, 16.0).center().radius(4.0).fill(t.accent).group_opacity(0.0, 1.0).child(icon(&icons::PLUS, 12.0).color(t.on_accent)))
             .child(el().grow(1.0))
-            .child(text(n.abs().to_string()).font(CODE).color(if on { t.fg } else { t.mute }))
+            .child(text(n.abs().to_string()).font(CODE).color(if on { t.fg } else { t.mute }).group_opacity(1.0, 0.0))
             .on_drag(move |s: &mut Ui, d: &mut Drag, tx| s.choose_lines(&p, file, i, d, tx));
     }
     let mut r = row().w_full().hover_group_pointer().child(number).child(body);
