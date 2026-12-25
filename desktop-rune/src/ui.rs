@@ -634,18 +634,18 @@ impl Ui {
 
     /// Esc to the agent, as its own terminal takes it.
     pub fn stop(&mut self) {
-        self.keys(&["esc"]);
+        self.key("esc");
     }
 
-    fn keys(&self, keys: &[&str]) {
+    fn key(&self, key: &str) {
         if let Some(l) = &self.link {
-            l.rpc("pane.send_keys", json!({"pane_id": self.sel, "keys": keys}), |s, r, _| s.report(r));
+            l.type_at(&self.sel, Input::Key(key.into()));
         }
     }
 
     fn type_in(&self, text: &str) {
         if let Some(l) = &self.link {
-            l.rpc("pane.send_text", json!({"pane_id": self.sel, "text": text}), |s, r, _| s.report(r));
+            l.type_at(&self.sel, Input::Text(text.into()));
         }
     }
 
@@ -971,7 +971,7 @@ impl Ui {
     pub fn term_key(&mut self, k: &KeyEvent) -> bool {
         match term_input(k) {
             Some(Input::Text(t)) => self.type_in(&t),
-            Some(Input::Key(n)) => self.keys(&[&n]),
+            Some(Input::Key(n)) => self.key(&n),
             None => return false,
         }
         true

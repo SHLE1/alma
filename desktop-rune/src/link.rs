@@ -5,6 +5,7 @@ use std::io;
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{Receiver, Sender as Queue, channel};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
@@ -14,12 +15,37 @@ use serde_json::{Value, json};
 
 use crate::model::{self, Page, read_list};
 use crate::net::{self, Failed, Sender, Socket, enc};
-use crate::ui::{Online, Ui};
+use crate::ui::{Input, Online, Ui};
 
 pub const PORT: u16 = 23011;
 
 /// Threads here wait on a socket and parse JSON; the default 8 MB of stack is
 /// never needed.
+/// Sends typing one call at a time: calls side by side may arrive in any
+/// order. Text typed while one is under way goes as one.
+fn type_out(port: u16, ui: &AppHandle<Ui>, keys: &Receiver<(String, Input)>) {
+    let mut next = None;
+    while let Some((pane, mut what)) = next.take().or_else(|| keys.recv().ok()) {
+        while let Ok((p, w)) = keys.try_recv() {
+            match (&mut what, w) {
+                (Input::Text(a), Input::Text(b)) if p == pane => a.push_str(&b),
+                (_, w) => {
+                    next = Some((p, w));
+                    break;
+                }
+            }
+        }
+        let body = match what {
+            Input::Text(t) => json!({"method": "pane.send_text", "params": {"pane_id": pane, "text": t}}),
+            Input::Key(k) => json!({"method": "pane.send_keys", "params": {"pane_id": pane, "keys": [k]}}),
+        };
+        let r = net::post(port, "/api/herdr/rpc", &body);
+        if r.is_err() {
+            ui.update(move |s, _| s.report(r));
+        }
+    }
+}
+
 fn start(name: &str, f: impl FnOnce() + Send + 'static) {
     let _ = thread::Builder::new().name(name.into()).stack_size(512 << 10).spawn(f);
 }
@@ -28,6 +54,8 @@ fn start(name: &str, f: impl FnOnce() + Send + 'static) {
 pub struct Link {
     port: u16,
     ui: AppHandle<Ui>,
+    /// What is typed at terminals, sent in the order it was typed.
+    typed: Queue<(String, Input)>,
 }
 
 type Answer = Result<Value, Failed>;
@@ -35,7 +63,10 @@ type Answer = Result<Value, Failed>;
 impl Link {
     pub fn open(ui: AppHandle<Ui>) -> Link {
         let port = std::env::var("ALMA_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(PORT);
-        let l = Link { port, ui };
+        let (typed, keys) = channel();
+        let l = Link { port, ui, typed };
+        let (p, back) = (l.port, l.ui.clone());
+        start("typed", move || type_out(p, &back, &keys));
         let (core, events) = (l.clone(), l.clone());
         start("core", move || core.keep_core());
         start("events", move || events.follow_events());
@@ -216,6 +247,10 @@ impl Link {
     }
 
     /// herdr's own methods.
+    pub fn type_at(&self, pane: &str, what: Input) {
+        let _ = self.typed.send((pane.to_owned(), what));
+    }
+
     pub fn rpc(&self, method: &'static str, params: Value, then: impl FnOnce(&mut Ui, Answer, &mut Tx) + Send + 'static) {
         self.post("/api/herdr/rpc", json!({"method": method, "params": params}), then);
     }
