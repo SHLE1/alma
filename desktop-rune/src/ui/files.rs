@@ -9,20 +9,35 @@ impl Ui {
             return;
         }
         self.panel = Some(Panel::Changes { of: None, open: None });
+        self.git.span = Span::default();
+        self.git.remark = None;
         self.load_changes();
+        self.load_spans();
         self.load_git();
     }
 
     pub(super) fn load_changes(&self) {
         let Some(l) = &self.link else { return };
-        let pane = self.sel.clone();
-        l.get(format!("/api/git/changes?pane={}", enc(&pane)), move |s, r, _| {
-            if let (true, Some(Panel::Changes { of, .. })) = (s.sel == pane, &mut s.panel) {
+        let (pane, span) = (self.sel.clone(), self.git.span.of.clone());
+        l.get(format!("/api/git/changes?pane={}&of={}", enc(&pane), enc(&span)), move |s, r, _| {
+            if let (true, Some(Panel::Changes { of, .. })) = (s.sel == pane && s.git.span.of == span, &mut s.panel) {
                 let new: Changes = r.ok().and_then(read).unwrap_or_default();
                 s.git.skip.retain(|p| new.files.iter().any(|f| f.path == *p));
                 *of = Some(new);
             }
         });
+    }
+
+    /// The agent started or stopped: what it changed may be another.
+    pub(super) fn see_again(&mut self) {
+        let Some(Panel::Changes { open, .. }) = &self.panel else { return };
+        let path = open.as_ref().map(|o| o.0.clone());
+        self.load_changes();
+        self.load_spans();
+        // The lines under a comment stay what they were.
+        if let Some(p) = path.filter(|p| !commented(&self.git, p)) {
+            self.load_diff(&p);
+        }
     }
 
     pub fn open_diff(&mut self, path: &str) {
@@ -32,9 +47,16 @@ impl Ui {
             return;
         }
         *open = Some((path.to_owned(), Diff::default()));
+        self.load_diff(path);
+    }
+
+    fn load_diff(&self, path: &str) {
         let Some(l) = &self.link else { return };
-        let want = path.to_owned();
-        l.get(format!("/api/git/diff?pane={}&path={}", enc(&self.sel), enc(path)), move |s, r, _| {
+        let (pane, span, want) = (self.sel.clone(), self.git.span.of.clone(), path.to_owned());
+        l.get(format!("/api/git/diff?pane={}&path={}&of={}", enc(&pane), enc(path), enc(&span)), move |s, r, _| {
+            if s.sel != pane || s.git.span.of != span || commented(&s.git, &want) {
+                return;
+            }
             if let Some(Panel::Changes { open: Some((p, d)), .. }) = &mut s.panel
                 && *p == want
             {
@@ -107,6 +129,11 @@ fn nodes(v: Option<&Value>) -> Vec<Node> {
             Some(Node { name: s("name").unwrap_or_else(|| base(path)).to_owned(), path: path.to_owned(), dir })
         })
         .collect()
+}
+
+/// Whether a comment is being written on the diff shown of `path`.
+fn commented(g: &Git, path: &str) -> bool {
+    g.remark.as_ref().is_some_and(|r| r.on(path, false))
 }
 
 /// A diff from its first hunk on: the panel names the file already.

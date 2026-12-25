@@ -30,6 +30,7 @@ mod health;
 mod models;
 mod pictures;
 mod queue;
+mod remark;
 mod session;
 mod shots;
 
@@ -41,6 +42,7 @@ pub use acts::{Acts, Found, Rewind};
 pub use acts::{Lost, Rename};
 pub use keys::Input;
 pub use pictures::SIDE;
+pub use remark::{Past, Remark, Span, Spans, numbers};
 pub use shots::Shot;
 
 pub const TERM_SIZE: f32 = 13.0;
@@ -76,6 +78,8 @@ pub enum Menu {
     GitWhere,
     /// How a pull request is merged.
     Way,
+    /// Which changes the panel shows.
+    Span,
     /// Where a new session works, and what its worktree starts from.
     Apart,
     From,
@@ -535,6 +539,7 @@ impl Ui {
         } else if before != after {
             self.ask_pending();
             self.load_git();
+            self.see_again();
         }
         true
     }

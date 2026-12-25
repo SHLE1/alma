@@ -47,6 +47,8 @@ type RewindPoint struct {
 	// When the agent was last busy before the message, and first busy
 	// after it (ms; nil when it wasn't).
 	ActivityBefore, ActivityAfter *float64
+	// ActivityLast is when it was last busy before the next message.
+	ActivityLast *float64
 }
 
 const rewindChunk = 4 * 1024 * 1024
@@ -132,6 +134,9 @@ func RewindPoints(t *herdrtranscript.Transcript) ([]RewindPoint, error) {
 					continue
 				}
 				lastActive = &ms
+				if n := len(points); n > 0 {
+					points[n-1].ActivityLast = &ms
+				}
 				for i := len(points) - 1; i >= 0 && points[i].ActivityAfter == nil; i-- {
 					points[i].ActivityAfter = &ms
 				}
@@ -162,6 +167,9 @@ func agyPoints(t *herdrtranscript.Transcript) ([]RewindPoint, error) {
 				continue
 			}
 			lastActive = &ms
+			if n := len(points); n > 0 {
+				points[n-1].ActivityLast = &ms
+			}
 			for i := len(points) - 1; i >= 0 && points[i].ActivityAfter == nil; i-- {
 				points[i].ActivityAfter = &ms
 			}

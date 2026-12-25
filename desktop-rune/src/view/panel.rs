@@ -5,7 +5,7 @@ use std::collections::{BTreeSet, HashMap};
 
 use rune::{El, GrowthSpec, ScrollSpec, Tx, col, el, icon, row, text};
 
-use super::{BAR, git, tool};
+use super::{BAR, git, remark, tool};
 use crate::icons;
 use crate::model::{Changed, Child};
 use crate::theme::*;
@@ -19,7 +19,8 @@ pub fn view(s: &Ui, p: &Panel, t: &'static Theme) -> El {
             (320.0, "子任务".to_owned(), Some(text(format!("{done}/{}", all.len())).font(BODY).color(t.mute)), list("children").children(all.iter().map(|c| child(t, c))))
         }
         Panel::Changes { of, open } => {
-            let sum = of.as_ref().map(|c| counts(t, c.add, c.del));
+            let own = s.git.span.of.is_empty();
+            let sum = of.as_ref().map(|c| counts(t, c.add, c.del).key("sum"));
             let body = match of {
                 None => list("changes"),
                 Some(c) if c.files.is_empty() => list("changes").child(row().w_full().px(10.0).py(6.0).child(text("没有改动").font(BODY).color(t.mute))),
@@ -28,9 +29,9 @@ pub fn view(s: &Ui, p: &Panel, t: &'static Theme) -> El {
                     .grow(1.0)
                     .min_h(0.0)
                     .child(list("changes").children(c.files.iter().map(|f| changed(s, t, f, open.as_ref()))))
-                    .children(git::commit_box(s, t, c.files.len())),
+                    .children(own.then(|| git::commit_box(s, t, c.files.len())).flatten()),
             };
-            (420.0, of.as_ref().map(|c| c.branch.clone()).filter(|b| !b.is_empty()).unwrap_or_else(|| "改动".into()), sum, body)
+            (480.0, String::new(), sum, body)
         }
         Panel::Pull(p) => (
             420.0,
@@ -53,14 +54,12 @@ pub fn view(s: &Ui, p: &Panel, t: &'static Theme) -> El {
                             let x = if let Some(Panel::Files { file: Some((_, x)), .. }) = &s.panel { x.as_ref() } else { None };
                             let l = x.and_then(|x| x.lines.get(i));
                             let marks = x.and_then(|x| x.colours.get(i)).map_or(&[][..], Vec::as_slice);
-                            row()
-                                .w_full()
-                                .gap(12.0)
-                                .child(text((i + 1).to_string()).font(CODE).color(t.mute).min_w(32.0))
-                                .child(crate::code::painted(l.map_or("", String::as_str), marks, 0, t.dark).font(CODE).color(t.fg).grow(1.0).shrink().wrap().selectable(true))
+                            let path = if let Some(Panel::Files { file: Some((p, _)), .. }) = &s.panel { p.as_str() } else { "" };
+                            let code = crate::code::painted(l.map_or("", String::as_str), marks, 0, t.dark).font(CODE).color(t.fg).grow(1.0).shrink().wrap().selectable(true);
+                            col().w_full().child(remark::line(s, t, path, true, i, i as i64 + 1, code)).children(remark::write(s, t, path, true, i))
                         },
                     )
-                    .virtual_rows_version((path, lines)),
+                    .virtual_rows_version((path, lines, s.git.remark.as_ref().map(|r| (r.from, r.to, r.held, r.text.text.as_str())))),
             );
             let back = tool(t, "back", &icons::BACK, "返回", false).on_press(|s: &mut Ui| s.open_file(None));
             (520.0, base(path).to_owned(), Some(back), body)
@@ -84,7 +83,7 @@ pub fn view(s: &Ui, p: &Panel, t: &'static Theme) -> El {
                 .gap(8.0)
                 .center_y()
                 .window_drag()
-                .child(text(name).font(STRONG).color(t.fg).grow(1.0).truncate())
+                .child(if matches!(p, Panel::Changes { .. }) { remark::title(s, t) } else { text(name).font(STRONG).color(t.fg).grow(1.0).truncate() })
                 .children(extra)
                 .child(tool(t, "close-panel", &icons::CLOSE, "关闭", false).on_press(|s: &mut Ui| s.panel = None)),
         )
@@ -154,12 +153,12 @@ fn changed(s: &Ui, t: &'static Theme, f: &Changed, open: Option<&(String, Diff)>
         head = head.child(text("新").font(SMALL).color(t.mute));
     }
     let mut e = col().key(f.path.clone()).w_full().child(
-        row().w_full().children(s.standing().map(|_| git::tick(t, &f.path, !s.git.skip.contains(&f.path)))).child(head.child(counts(t, f.add, f.del)).on_press(move |s: &mut Ui| s.open_diff(&path))),
+        row().w_full().children(s.standing().filter(|_| s.git.span.of.is_empty()).map(|_| git::tick(t, &f.path, !s.git.skip.contains(&f.path)))).child(head.child(counts(t, f.add, f.del)).on_press(move |s: &mut Ui| s.open_diff(&path))),
     );
     if let Some((_, d)) = shown
         && let Some(lines) = &d.lines
     {
-        e = e.child(super::diff::view(t, &f.path, lines).mb(6.0));
+        e = e.child(super::diff::view(t, &f.path, lines, Some(s)).mb(6.0));
         if d.truncated {
             e = e.child(row().px(10.0).child(text("…").font(CODE).color(t.mute)));
         }

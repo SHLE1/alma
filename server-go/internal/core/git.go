@@ -26,16 +26,23 @@ const untrackedLimit = 256 << 10
 func (c *Core) registerGit() {
 	c.reg.Handle(http.MethodGet, "/api/git/changes", herdr.Group, false, c.gitChanges)
 	c.reg.Handle(http.MethodGet, "/api/git/diff", herdr.Group, false, c.gitDiff)
+	c.reg.Handle(http.MethodGet, "/api/git/spans", herdr.Group, false, c.gitSpans)
 }
 
 // git runs a read of dir's repository: no locks taken from an agent's own
 // git, no external diff or text conversion, no prompt.
 func git(ctx context.Context, dir string, args ...string) ([]byte, error) {
+	return gitIn(ctx, nil, dir, args...)
+}
+
+// gitIn is git with env added to the environment.
+func gitIn(ctx context.Context, env []string, dir string, args ...string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "git", append([]string{"-c", "core.quotepath=off", "-c", "core.fsmonitor=false"}, args...)...)
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), "GIT_OPTIONAL_LOCKS=0", "GIT_TERMINAL_PROMPT=0", "LC_ALL=C")
+	cmd.Env = append(cmd.Env, env...)
 	return cmd.Output()
 }
 
@@ -64,7 +71,7 @@ func base(ctx context.Context, dir string) string {
 	if _, err := git(ctx, dir, "rev-parse", "--verify", "-q", "HEAD"); err == nil {
 		return "HEAD"
 	}
-	return "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+	return emptyTree
 }
 
 // change is one changed file; add and del are -1 for a binary one.
@@ -74,15 +81,11 @@ type change struct {
 	fresh    bool // not tracked yet
 }
 
-func changes(ctx context.Context, dir string) (root string, list []change, err error) {
-	top, err := git(ctx, dir, "rev-parse", "--show-toplevel")
+// changes are the files that differ over a span.
+func changes(ctx context.Context, sp *span) (list []change, err error) {
+	raw, err := sp.diff(ctx, "--numstat", "-z")
 	if err != nil {
-		return "", nil, err
-	}
-	root = strings.TrimSuffix(string(top), "\n")
-	raw, err := git(ctx, root, "diff", "--no-ext-diff", "--no-textconv", "--no-renames", "--numstat", "-z", base(ctx, root))
-	if err != nil {
-		return "", nil, err
+		return nil, err
 	}
 	for _, rec := range strings.Split(string(raw), "\x00") {
 		f := strings.SplitN(rec, "\t", 3)
@@ -96,21 +99,24 @@ func changes(ctx context.Context, dir string) (root string, list []change, err e
 		}
 		list = append(list, ch)
 	}
-	raw, err = git(ctx, root, "ls-files", "--others", "--exclude-standard", "-z")
+	if sp.to != "" {
+		return list, nil
+	}
+	raw, err = git(ctx, sp.root, "ls-files", "--others", "--exclude-standard", "-z")
 	if err != nil {
-		return "", nil, err
+		return nil, err
 	}
 	for _, p := range strings.Split(string(raw), "\x00") {
 		if p == "" {
 			continue
 		}
 		ch := change{path: p, add: -1, del: -1, fresh: true}
-		if b, ok := readNew(root, p); ok {
+		if b, ok := readNew(sp.root, p); ok {
 			ch.add, ch.del = lines(b), 0
 		}
 		list = append(list, ch)
 	}
-	return root, list, nil
+	return list, nil
 }
 
 // readNew is an untracked file's text; ok false for a link, a large or a binary one.
@@ -135,21 +141,30 @@ func lines(b []byte) int {
 	return n
 }
 
-// gitChanges is GET /api/git/changes?pane=: the branch and the changed files
-// of the pane's repository; {files: null} outside one.
+// gitChanges is GET /api/git/changes?pane=[&of=]: the branch and the changed
+// files of the pane's repository over a span (see span); {files: null}
+// outside one.
 func (c *Core) gitChanges(w http.ResponseWriter, r *http.Request, _ []byte, _ bool) error {
 	dir := c.paneFolder(w, r)
 	if dir == "" {
 		return nil
 	}
 	out := jsonx.NewObject()
-	root, list, err := changes(r.Context(), dir)
-	if err != nil {
+	sp, err := c.span(r.Context(), dir, r.URL.Query())
+	if isProblem(err, "not_git") {
 		out.Set("files", nil)
 		httpx.JSON(w, r, http.StatusOK, out)
 		return nil
 	}
-	branch, _ := git(r.Context(), root, "branch", "--show-current")
+	var list []change
+	if err == nil {
+		list, err = changes(r.Context(), sp)
+	}
+	if err != nil {
+		sayProblem(w, r, err)
+		return nil
+	}
+	branch, _ := git(r.Context(), sp.root, "branch", "--show-current")
 	files, add, del := []any{}, 0, 0
 	for _, ch := range list {
 		o := jsonx.NewObject()
@@ -160,7 +175,7 @@ func (c *Core) gitChanges(w http.ResponseWriter, r *http.Request, _ []byte, _ bo
 		files = append(files, o)
 		add, del = add+max(ch.add, 0), del+max(ch.del, 0)
 	}
-	out.Set("root", root)
+	out.Set("root", sp.root)
 	out.Set("branch", strings.TrimSpace(string(branch)))
 	out.Set("add", float64(add))
 	out.Set("del", float64(del))
@@ -169,7 +184,7 @@ func (c *Core) gitChanges(w http.ResponseWriter, r *http.Request, _ []byte, _ bo
 	return nil
 }
 
-// gitDiff is GET /api/git/diff?pane=&path=: one changed file's diff. Only a
+// gitDiff is GET /api/git/diff?pane=&path=[&of=]: one changed file's diff. Only a
 // file gitChanges lists is read.
 func (c *Core) gitDiff(w http.ResponseWriter, r *http.Request, _ []byte, _ bool) error {
 	dir := c.paneFolder(w, r)
@@ -177,9 +192,13 @@ func (c *Core) gitDiff(w http.ResponseWriter, r *http.Request, _ []byte, _ bool)
 		return nil
 	}
 	path := r.URL.Query().Get("path")
-	root, list, err := changes(r.Context(), dir)
+	sp, err := c.span(r.Context(), dir, r.URL.Query())
+	var list []change
+	if err == nil {
+		list, err = changes(r.Context(), sp)
+	}
 	if err != nil {
-		httpx.Error(w, r, http.StatusNotFound, "not a git repository")
+		sayProblem(w, r, err)
 		return nil
 	}
 	for _, ch := range list {
@@ -188,10 +207,10 @@ func (c *Core) gitDiff(w http.ResponseWriter, r *http.Request, _ []byte, _ bool)
 		}
 		var text []byte
 		if ch.fresh {
-			if b, ok := readNew(root, path); ok {
+			if b, ok := readNew(sp.root, path); ok {
 				text = newFileDiff(b)
 			}
-		} else if text, err = git(r.Context(), root, "diff", "--no-ext-diff", "--no-textconv", "--no-renames", "--no-color", base(r.Context(), root), "--", ":(literal)"+path); err != nil {
+		} else if text, err = sp.diff(r.Context(), "--no-color", "--", ":(literal)"+path); err != nil {
 			httpx.Error(w, r, http.StatusInternalServerError, "git could not read the change")
 			return nil
 		}

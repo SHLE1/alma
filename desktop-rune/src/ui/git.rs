@@ -232,6 +232,13 @@ pub struct Git {
     pub way: usize,
     pub branches: Vec<String>,
     pub find: TextEdit,
+    /// What the changes panel shows, and what else it could.
+    pub span: Span,
+    pub spans: Spans,
+    /// A comment being written on what is shown.
+    pub remark: Option<Remark>,
+    /// Where the shown lines are while some are being chosen.
+    pub rows: HashMap<usize, [f32; 4]>,
 }
 
 impl Git {
@@ -306,7 +313,9 @@ impl Ui {
         self.menu = None;
         match step {
             Step::Commit => {
-                if !matches!(self.panel, Some(Panel::Changes { .. })) {
+                if matches!(self.panel, Some(Panel::Changes { .. })) {
+                    self.pick_span(Span::default());
+                } else {
                     self.toggle_changes();
                 }
             }
@@ -364,7 +373,10 @@ impl Ui {
                 }
                 s.read_git("&fresh=1");
                 match &s.panel {
-                    Some(Panel::Changes { .. }) => s.load_changes(),
+                    Some(Panel::Changes { .. }) => {
+                        s.load_changes();
+                        s.load_spans();
+                    }
                     Some(Panel::Pull(_)) => s.load_pull(),
                     _ => {}
                 }

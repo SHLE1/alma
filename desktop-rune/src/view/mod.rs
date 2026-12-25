@@ -9,6 +9,7 @@ mod find;
 mod model;
 mod panel;
 mod queue;
+mod remark;
 mod settings;
 mod side;
 mod status;

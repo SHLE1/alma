@@ -220,6 +220,27 @@ func (c *Checkpoints) List(ctx context.Context, cwd string) []Checkpoint {
 	return readCheckpointLog(repo.shadow)
 }
 
+// Now is the worktree as it is, not kept among the snapshots; nil as for
+// Snapshot.
+func (c *Checkpoints) Now(ctx context.Context, cwd string) (*Checkpoint, error) {
+	repo := c.repo(ctx, cwd)
+	if repo == nil {
+		return nil, nil
+	}
+	defer c.serial(repo.root)()
+	return c.take(ctx, repo, false)
+}
+
+// Git is the root of the worktree cwd is in, and the environment in which
+// git finds its snapshots' trees; "" where there's no worktree.
+func (c *Checkpoints) Git(ctx context.Context, cwd string) (root string, env []string) {
+	repo := c.repo(ctx, cwd)
+	if repo == nil {
+		return "", nil
+	}
+	return repo.root, checkpointEnv(repo)
+}
+
 // Changes is changes: what restoring tree would change in the worktree as
 // it is now; nil where there's no worktree or no snapshot of it.
 func (c *Checkpoints) Changes(ctx context.Context, cwd, tree string) (*CheckpointChanges, error) {
