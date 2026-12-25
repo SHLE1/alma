@@ -37,7 +37,7 @@ func TestReplyOffers(t *testing.T) {
 		{"If that looks right, I can merge it.", []string{"Merge it"}},
 	}
 	for _, c := range cases {
-		if got := ReplyOffers(c.text); !reflect.DeepEqual(got, c.want) {
+		if got := ReplyOffers(c.text); !slices.Equal(got, c.want) {
 			t.Errorf("ReplyOffers(%q) = %q, want %q", c.text, got, c.want)
 		}
 	}
