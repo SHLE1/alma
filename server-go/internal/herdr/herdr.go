@@ -73,6 +73,9 @@ type Service struct {
 	// leaves that tree to Node.
 	RemoteTree func(ctx context.Context, host, path string, showHidden bool) (any, error)
 	DB         func() *sql.DB // workspaces, for the remote check of a pane's tree
+	// PreferredAgent is the person's default agent ("": none picked), for a
+	// server that keeps no settings database; nil reads the database.
+	PreferredAgent func() string
 	// MutesChanged tells Node's herdr service the new mute list (B77); nil
 	// leaves the mutes routes to Node.
 	MutesChanged MutesChanged
@@ -95,6 +98,9 @@ type Service struct {
 	// Idle (G22, g22idle.go) is the idle child's environment, for info and
 	// setup on a machine with no herdr; nil leaves them to Node.
 	Idle IdleFunc
+	// TrustFolders answers an agent's "do you trust this folder?" in the
+	// folders the person chose (trust.go).
+	TrustFolders bool
 	// Runtime is the Go herdr runtime, Hub its RuntimeHub; nil leaves the
 	// archive routes to Node (archive_routes.go).
 	Runtime *Runtime
@@ -116,6 +122,7 @@ type Service struct {
 	groups groupState
 	chat   chatState
 	b88State
+	live     liveState       // POST /api/herdr/live (live.go)
 	launches launchState     // POST /api/herdr/launch (launch.go)
 	prs      prCache         // GET /api/herdr/prs, POST /api/herdr/pr/merge (prs.go)
 	landed   landedCache     // GET /api/herdr/landed (landed.go)
@@ -145,6 +152,7 @@ func (s *Service) Register(r *router.Registry) {
 	if s.RPC != nil {
 		r.Handle(http.MethodPost, "/api/herdr/rpc", Group, true, s.rpc)
 		r.Handle(http.MethodPost, "/api/herdr/launch", Group, true, s.launchRoute)
+		r.Handle(http.MethodPost, "/api/herdr/live", Group, true, s.liveRoute)
 	}
 	if s.MutesChanged != nil {
 		r.Handle(http.MethodGet, "/api/herdr/mutes", Group, false, s.getMutes)
@@ -280,9 +288,9 @@ func (s *Service) image(w http.ResponseWriter, r *http.Request, _ []byte, _ bool
 		end(w, http.StatusNotFound)
 		return nil
 	}
-	// send ignores a path with a dot-folder in it (a 404 page from
-	// Express's final handler), and a folder goes on to the next route.
-	if err != nil || !st.Mode().IsRegular() || containsDotFile(file) {
+	// The name is checked, and the folder is this server's own, a dot-folder
+	// (~/.config) or not.
+	if err != nil || !st.Mode().IsRegular() {
 		return httpx.ErrDefer
 	}
 	f, err := os.Open(file)

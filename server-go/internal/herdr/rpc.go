@@ -11,13 +11,12 @@ import (
 
 	"github.com/yetone/alma/server-go/internal/httpx"
 	"github.com/yetone/alma/server-go/internal/jsonx"
-	"github.com/yetone/alma/server-go/internal/nodebridge"
 )
 
 // RPC is POST /api/herdr/rpc's hub call, made by Node's herdr service
 // (nodebridge.Client.HerdrRPC): the hub socket, the kick and the screen
 // nudge that follow a write stay with the one process that owns the hub.
-type RPC func(ctx context.Context, method string, params any, hasParams bool) (*nodebridge.Answer, bool, error)
+type RPC func(ctx context.Context, method string, params any, hasParams bool) (*httpx.Answer, bool, error)
 
 // allowedMethods is ALLOWED_METHODS in electron/herdr/index.ts.
 var allowedMethods = map[string]bool{

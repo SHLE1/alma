@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/yetone/alma/server-go/internal/cliname"
 	"github.com/yetone/alma/server-go/internal/jsonx"
 )
 
@@ -345,7 +346,7 @@ func (s *Service) Handoff(ctx context.Context, b *jsonx.Object) (*jsonx.Object, 
 	if conv != nil {
 		file = conv.file
 	}
-	brief := handoffBrief(fromRef, fromTitle, fromAgent, summary, note, "alma lead read "+fromRef+" --limit 40", file, sessionFileOn)
+	brief := handoffBrief(fromRef, fromTitle, fromAgent, summary, note, ""+cliname.Name+" lead read "+fromRef+" --limit 40", file, sessionFileOn)
 	title := clip(fromTitle, 120)
 	model := trimmed(to.Val("model"))
 	var toRef string
@@ -394,6 +395,9 @@ func (s *Service) Handoff(ctx context.Context, b *jsonx.Object) (*jsonx.Object, 
 		}
 		if sameComputer && d.workspaceID != "" {
 			hb.Set("caller_workspace", d.workspaceID)
+		}
+		if sameComputer && fromP.Kind == "herdr" && fromP.Pane != "" {
+			hb.Set("like_pane", fromP.Pane)
 		}
 		if newWorkspace {
 			hb.Set("new_workspace", true)

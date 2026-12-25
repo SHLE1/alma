@@ -24,10 +24,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/yetone/alma/server-go/internal/acpsession"
 	"github.com/yetone/alma/server-go/internal/httpx"
 	"github.com/yetone/alma/server-go/internal/jsonx"
-	"github.com/yetone/alma/server-go/internal/workspaces"
 )
 
 const (
@@ -217,10 +215,9 @@ func NewInstalledAgents(o InstalledAgentsOptions) *InstalledAgents {
 		o.Now = time.Now
 	}
 	if o.OnPath == nil {
-		host := acpsession.Host{GOOS: o.GOOS, Home: o.Home, Getenv: o.Getenv, Environ: o.Environ}
 		o.OnPath = func() map[string]bool {
-			_, p := host.AugmentedAcpPath()
-			return AgentsOnPath(p, o.GOOS, host.DefaultAgyBinaryPath())
+			_, p, agy := AgentPath(o.GOOS, o.Home, o.Getenv, o.Environ)
+			return AgentsOnPath(p, o.GOOS, agy)
 		}
 	}
 	if o.Run == nil {
@@ -350,7 +347,7 @@ func (s *Service) installedAgentsRoute(w http.ResponseWriter, r *http.Request, _
 	distro := ""
 	if rt.Installed.o.GOOS == "windows" {
 		if ws := q["workspace"]; ws != "" {
-			distro = wslDistroOfWorkspace(rt.snapshot(), ws, workspaces.WslFolderHere)
+			distro = wslDistroOfWorkspace(rt.snapshot(), ws, WslFolderHere)
 		} else if folder := q["folder"]; folder != "" {
 			distro, _, _ = wslGuestFolder(folder)
 		}

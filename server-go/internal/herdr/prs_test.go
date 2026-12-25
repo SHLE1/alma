@@ -284,13 +284,13 @@ func TestPRsMerge(t *testing.T) {
 	f := &fakeGit{branches: map[string]string{"/a": "fix-it"}, gh: map[string]any{"/a": prJSON(nil)}}
 	c := &prCache{run: f.run}
 	ctx := context.Background()
-	wantJSON(t, c.merge(ctx, "/a", 13), `{"ok":false,"error":"This folder is no longer on PR #13."}`)
-	wantJSON(t, c.merge(ctx, "/a", 12), `{"ok":true}`)
+	wantJSON(t, c.merge(ctx, "/a", 13, ""), `{"ok":false,"error":"This folder is no longer on PR #13."}`)
+	wantJSON(t, c.merge(ctx, "/a", 12, ""), `{"ok":true}`)
 	if !strings.Contains(strings.Join(f.calls, "|"), "gh pr merge 12 --squash @/a") {
 		t.Fatalf("calls %v", f.calls)
 	}
 	f.gh["/a"] = prJSON(map[string]any{"state": "MERGED"})
-	wantJSON(t, c.merge(ctx, "/a", 12), `{"ok":false,"error":"PR #12 is already merged."}`)
+	wantJSON(t, c.merge(ctx, "/a", 12, ""), `{"ok":false,"error":"PR #12 is already merged."}`)
 
 	// The repository's merge method: squash, then a merge commit, then rebase.
 	f.gh["/a"] = prJSON(nil)
@@ -302,7 +302,7 @@ func TestPRsMerge(t *testing.T) {
 		{`not json`, "--squash"},
 	} {
 		f.calls, f.repo = nil, tc.repo
-		wantJSON(t, c.merge(ctx, "/a", 12), `{"ok":true}`)
+		wantJSON(t, c.merge(ctx, "/a", 12, ""), `{"ok":true}`)
 		if !strings.Contains(strings.Join(f.calls, "|"), "gh pr merge 12 "+tc.want+" @/a") {
 			t.Fatalf("%s: calls %v", tc.repo, f.calls)
 		}
@@ -311,9 +311,9 @@ func TestPRsMerge(t *testing.T) {
 
 	// gh's error: stderr's last three lines, else the message.
 	f.merge = &runError{message: "Command failed: gh pr merge 12 --squash\nx", stderr: "a\nb\nc\nd\n\n"}
-	wantJSON(t, c.merge(ctx, "/a", 12), `{"ok":false,"error":"b\nc\nd"}`)
+	wantJSON(t, c.merge(ctx, "/a", 12, ""), `{"ok":false,"error":"b\nc\nd"}`)
 	f.merge = &runError{enoent: true, message: "spawn gh ENOENT"}
-	wantJSON(t, c.merge(ctx, "/a", 12), `{"ok":false,"error":"spawn gh ENOENT"}`)
+	wantJSON(t, c.merge(ctx, "/a", 12, ""), `{"ok":false,"error":"spawn gh ENOENT"}`)
 	f.merge = nil
 	// A merge forgets the folder: the next list asks gh again.
 	n := len(f.ghCalls())

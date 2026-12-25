@@ -24,6 +24,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/yetone/alma/server-go/internal/cliname"
 	"github.com/yetone/alma/server-go/internal/jsonx"
 )
 
@@ -842,7 +843,7 @@ func (s *Service) findComputer(ctx context.Context, q any) (*Computer, error) {
 		hit = &partial[0]
 	}
 	if hit == nil {
-		return nil, errf(404, "no computer matches \"%s\" (alma herdr computers lists them)", t)
+		return nil, errf(404, "no computer matches \"%s\" ("+cliname.Name+" herdr computers lists them)", t)
 	}
 	return &Computer{ID: hit.ID, Label: hit.Label}, nil
 }
@@ -1519,7 +1520,7 @@ func (s *Service) leadFor(b *jsonx.Object, childKey string) (*leadRec, error) {
 		}
 		l := s.leads[ref]
 		if l == nil {
-			return nil, errf(404, "not a lead (alma lead start)")
+			return nil, errf(404, "%s", "not a lead ("+cliname.Name+" lead start)")
 		}
 		return l, nil
 	}
@@ -1778,6 +1779,7 @@ func (s *Service) Spawn(ctx context.Context, b *jsonx.Object) (*jsonx.Object, er
 	// (bot@telestargate).
 	if sameComputer && leadP.Kind == "herdr" && leadP.Pane != "" {
 		body.Set("parent_pane", leadP.Pane)
+		body.Set("like_pane", leadP.Pane) // what the lead may do without asking, its thread may
 	}
 	if newWorkspace {
 		body.Set("new_workspace", true)
@@ -1930,7 +1932,7 @@ func (s *Service) send(ctx context.Context, b *jsonx.Object, asked bool) (*jsonx
 	} else if explicitEffort != "" {
 		agentName := c.Agent
 		s.mu.Unlock()
-		return nil, errf(400, "--effort cannot be changed on an existing %s chat; pass --effort on alma lead spawn / alma lead handoff or use the agent's own command", agentName)
+		return nil, errf(400, "--effort cannot be changed on an existing %s chat; pass --effort on "+cliname.Name+" lead spawn / "+cliname.Name+" lead handoff or use the agent's own command", agentName)
 	}
 	c.ReportedState = ""
 	s.mu.Unlock()
@@ -2024,7 +2026,7 @@ func (s *Service) send(ctx context.Context, b *jsonx.Object, asked bool) (*jsonx
 			return nil, errf(404, "that chat is closed")
 		}
 		if pn := panes[p.Pane]; pn != nil && pn.AgentStatus == "working" {
-			return nil, errf(409, "that chat is mid-turn; wait for it (alma lead wait) and send again")
+			return nil, errf(409, "%s", "that chat is mid-turn; wait for it ("+cliname.Name+" lead wait) and send again")
 		}
 		sb := jsonx.NewObject()
 		sb.Set("text", text)
@@ -2144,7 +2146,7 @@ func (s *Service) Status(ctx context.Context, q *jsonx.Object) (*jsonx.Object, e
 	defer s.mu.Unlock()
 	l := s.leads[ref]
 	if l == nil {
-		return nil, errf(404, "not a lead (alma lead start)")
+		return nil, errf(404, "%s", "not a lead ("+cliname.Name+" lead start)")
 	}
 	kids := make([]any, len(l.Children))
 	for i, c := range l.Children {

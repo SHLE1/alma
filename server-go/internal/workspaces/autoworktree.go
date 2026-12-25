@@ -11,11 +11,9 @@ package workspaces
 
 import (
 	"context"
-	"crypto/rand"
 	"database/sql"
 	"errors"
 	"log"
-	"math/big"
 	"os"
 	"path/filepath"
 	"strings"
@@ -35,24 +33,8 @@ type AutoWorktree struct {
 // ErrNoWorkspace: the parent row is gone (Node read it a moment ago).
 var ErrNoWorkspace = errors.New("workspaces: no such workspace")
 
-// randomIndex is Math.floor(Math.random() * n).
-func randomIndex(n int) int {
-	v, err := rand.Int(rand.Reader, big.NewInt(int64(n)))
-	if err != nil {
-		return 0
-	}
-	return int(v.Int64())
-}
-
-// WorktreeName is worktreeName, for herdr's worktrees (worktree.ts
-// worktreeNames), named the same way.
-func WorktreeName() string { return worktreeName() }
-
-// worktreeName is server.ts generateWorktreeName: unique-names-generator's
-// adjective-animal, lower case.
-func worktreeName() string {
-	return nameAdjectives[randomIndex(len(nameAdjectives))] + "-" + nameAnimals[randomIndex(len(nameAnimals))]
-}
+// worktreeName is server.ts generateWorktreeName.
+func worktreeName() string { return worktreedir.Name() }
 
 // worktreeBaseDir is server.ts getWorktreeBaseDir: Settings → Projects →
 // "Worktree folder" (general.worktreesDir), else $ALMA_WORKTREES_DIR, else

@@ -210,6 +210,8 @@ type Runtime struct {
 	Resume *ResumeScheduler
 	// SchedSends are the user's scheduled sends, one per chat (sched_send.go).
 	SchedSends *SendScheduler
+	// SendQueue are the messages waiting for agents at work (send_queue.go).
+	SendQueue *SendQueue
 	// The auto-archived chats tried this run, and a restore under way
 	// (runtime_restore.go).
 	restoreMu    sync.Mutex
@@ -224,6 +226,8 @@ type Runtime struct {
 	phoneSeen     atomic.Bool
 	// chatText is the chats' words for searchChats (content_search.go).
 	chatText ChatTextIndex
+	// putAway is the same for the archived ones, kept only while searching.
+	putAway putAwayText
 
 	// restarting is the panes held while their agent restarts or moves.
 	holdMu     sync.Mutex
@@ -405,6 +409,10 @@ func NewRuntime(o RuntimeOptions) *Runtime {
 	if o.DataDir != "" {
 		schedFile = filepath.Join(o.DataDir, "scheduled-sends.json")
 	}
+	queueFile := ""
+	if o.DataDir != "" {
+		queueFile = filepath.Join(o.DataDir, "send-queue.json")
+	}
 	r.SchedSends = &SendScheduler{
 		Send: func(paneID, text string) error {
 			_, err := r.Calls.Call("agent.prompt", obj("target", paneID, "text", text), 15*time.Second)
@@ -427,6 +435,16 @@ func NewRuntime(o RuntimeOptions) *Runtime {
 		Redecorate: r.Hub.Redecorate,
 		Now:        func() time.Time { return time.UnixMilli(int64(r.o.Now())) },
 		File:       schedFile,
+	}
+	r.SendQueue = &SendQueue{
+		Send: r.SchedSends.Send,
+		// Unlike a scheduled send, a message is not tried on an unknown pane.
+		Hold: func(paneID string) bool {
+			return r.SchedSends.Hold(paneID) || r.Sources.PaneSession(paneID) == nil
+		},
+		Redecorate: r.Hub.Redecorate,
+		Now:        r.SchedSends.Now,
+		File:       queueFile,
 	}
 	r.Sources = NewPaneSources(PaneSourcesOptions{
 		Home:              r.o.Home,
@@ -459,6 +477,7 @@ func NewRuntime(o RuntimeOptions) *Runtime {
 		ObserveUsageLimit: r.Resume.ObserveUsageLimit,
 		ScheduledResume:   r.Resume.Get,
 		ScheduledSend:     r.SchedSends.Get,
+		SendQueue:         r.SendQueue.JSON,
 		PermissionMode:    r.panePermissionMode,
 		RemoteGrokSession: func(paneID, cwd string, since float64) string {
 			if r.CoreSource == nil {
@@ -474,6 +493,7 @@ func NewRuntime(o RuntimeOptions) *Runtime {
 	r.Resume.ClearHealth = r.Sources.Readers.ClearHealth
 	r.Resume.Load()
 	r.SchedSends.Load()
+	r.SendQueue.Load()
 	namers := SessionNamersOptions{Call: oldCall, Now: r.o.Now, After: r.o.After}
 	if o.Finders != nil {
 		namers = o.Finders(namers)
@@ -633,6 +653,7 @@ func NewRuntime(o RuntimeOptions) *Runtime {
 		Namers:      r.Namers,
 		Sources:     r.Sources,
 		Resume:      r.Resume,
+		Queue:       r.SendQueue,
 		Now:         r.o.Now,
 		OnHerdrState: func(nowOnline bool) {
 			becameOnline := seenOnlineState && !wasOnline && nowOnline
@@ -852,6 +873,7 @@ func (r *Runtime) Stop() {
 	if r.SchedSends != nil {
 		r.SchedSends.StopAll()
 	}
+	r.SendQueue.StopAll()
 	r.Hub.Stop()
 	r.Listener.Wait()
 	r.keptTurns.Save()
@@ -1008,7 +1030,7 @@ type claudePermBaseline struct {
 // fences pre-restart Claude transcript permissionMode records until Claude
 // appends a new record.
 func (r *Runtime) SetPanePermHint(paneID, mode string) {
-	mode = ParsePermissionMode(mode)
+	mode = ParseObservedPermissionMode(mode)
 	if paneID == "" || mode == "" {
 		return
 	}
@@ -1101,7 +1123,7 @@ func (r *Runtime) panePermissionMode(paneID string, p *jsonx.Object) string {
 			}
 			if trMode != "" {
 				if baseMode == PermissionModeAsk {
-					if trMode == PermissionModeAuto || trMode == PermissionModeBypass {
+					if trMode != PermissionModeAsk {
 						return trMode
 					}
 				} else {

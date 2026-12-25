@@ -1,6 +1,11 @@
 // Code generated from unique-names-generator 4.7.1 (adjectives, animals); DO NOT EDIT.
 
-package workspaces
+package worktreedir
+
+import (
+	"crypto/rand"
+	"math/big"
+)
 
 var nameAdjectives = []string{
 	"able", "above", "absent", "absolute", "abstract", "abundant", "academic", "acceptable",
@@ -192,4 +197,19 @@ var nameAnimals = []string{
 	"wallaby", "walrus", "warbler", "wasp", "weasel", "whale", "whippet", "whitefish", "wildcat",
 	"wildebeest", "wildfowl", "wolf", "wolverine", "wombat", "woodpecker", "worm", "wren", "xerinae",
 	"yak", "zebra",
+}
+
+// Name is server.ts generateWorktreeName: unique-names-generator's
+// adjective-animal, lower case.
+func Name() string {
+	return nameAdjectives[randomIndex(len(nameAdjectives))] + "-" + nameAnimals[randomIndex(len(nameAnimals))]
+}
+
+// randomIndex is Math.floor(Math.random() * n).
+func randomIndex(n int) int {
+	v, err := rand.Int(rand.Reader, big.NewInt(int64(n)))
+	if err != nil {
+		return 0
+	}
+	return int(v.Int64())
 }

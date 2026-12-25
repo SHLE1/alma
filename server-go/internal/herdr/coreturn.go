@@ -9,12 +9,12 @@ package herdr
 // TypeScript code, holds them to Node's answers.
 
 import (
+	"github.com/yetone/alma/server-go/internal/isodate"
 	"io"
 	"os"
 	"regexp"
 	"strings"
 
-	"github.com/yetone/alma/server-go/internal/cron"
 	"github.com/yetone/alma/server-go/internal/jsonx"
 )
 
@@ -111,7 +111,7 @@ func ClaudeTurn(lines []string) *Turn {
 		turn := func(state string, pending bool) *Turn {
 			t := &Turn{State: state, ToolPending: pending}
 			if s, ok := j.Val("timestamp").(string); ok {
-				t.At, t.HasAt = cron.DateParseISO(s)
+				t.At, t.HasAt = isodate.Parse(s)
 			}
 			return t
 		}

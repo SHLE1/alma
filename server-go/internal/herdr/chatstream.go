@@ -69,13 +69,15 @@ type ChatStream struct {
 	order    []string // agents' keys in the order they were first set (a Map's)
 	piLive   *herdrtranscript.PiLiveFollow
 	lastSent float64
+	liveID   string // what sendLive sent last
+	liveLen  int
 
 	queued, todos, settings string
 	queueChecked            int64
-	models           string // JSON of the model config, "" for none
-	modelsJS         any
-	modelsAsking     bool
-	modelsDone       chan struct{} // the look under way, for tests
+	models                  string // JSON of the model config, "" for none
+	modelsJS                any
+	modelsAsking            bool
+	modelsDone              chan struct{} // the look under way, for tests
 
 	agentTicks, modelTicks, pathTicks int
 
@@ -515,6 +517,7 @@ func (c *ChatStream) read() bool {
 		c.out(obj("type", "items", "items", herdrtranscript.ItemsJS(live), "end", c.offset))
 		c.sendTodosFrom(live)
 	}
+	c.sendLive()
 	c.sendQueue()
 	// agy's model, level and mode move with no line in the transcript
 	// (/model, /effort, Shift+Tab): its log says, looked at every few ticks.
@@ -606,6 +609,9 @@ func (s *Service) ServeChat(ctx context.Context, pane, from string, conn ChatCon
 		return
 	}
 	defer c.Stop()
+	ctx, done := context.WithCancel(ctx)
+	defer done()
+	go c.followCodex(ctx)
 	t := time.NewTicker(streamPollMS * time.Millisecond)
 	defer t.Stop()
 	for {

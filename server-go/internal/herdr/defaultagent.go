@@ -22,7 +22,6 @@ import (
 	"time"
 
 	"github.com/yetone/alma/server-go/internal/jsonx"
-	"github.com/yetone/alma/server-go/internal/providers"
 )
 
 var (
@@ -95,6 +94,12 @@ func acpRowAgent(row *jsonx.Object) (string, bool) {
 
 // defaultAgent is defaultAgentOf(options) with server.ts's defaultAgent.
 func (s *Service) defaultAgent(ctx context.Context) string {
+	if s.PreferredAgent != nil {
+		if a := s.PreferredAgent(); a != "" && agentInstalled(a) {
+			return a
+		}
+		return installedAgent()
+	}
 	if s.DB == nil || s.DB() == nil {
 		return "claude"
 	}
@@ -133,7 +138,7 @@ func (s *Service) defaultAgent(ctx context.Context) string {
 	if id == "" || id == "__auto__" || id == "__builtin__" {
 		return installedAgent()
 	}
-	row, err := providers.ByID(ctx, db, id)
+	row, err := ProviderRow(ctx, db, id)
 	if err != nil || row == nil {
 		return installedAgent()
 	}

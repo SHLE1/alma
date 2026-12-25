@@ -19,7 +19,6 @@ import (
 
 	"github.com/yetone/alma/server-go/internal/httpx"
 	"github.com/yetone/alma/server-go/internal/jsonx"
-	"github.com/yetone/alma/server-go/internal/workspaces"
 )
 
 const (
@@ -47,7 +46,7 @@ func commandHead(file string) string {
 	if err != nil && !errors.Is(err, io.ErrUnexpectedEOF) && !errors.Is(err, io.EOF) {
 		return ""
 	}
-	return workspaces.DecodeUTF8(buf[:n])
+	return jsonx.DecodeUTF8(buf[:n])
 }
 
 // jsLineTerminator is what JS `.` does not match.

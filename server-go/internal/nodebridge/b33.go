@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/yetone/alma/server-go/internal/httpx"
 	"github.com/yetone/alma/server-go/internal/jsonx"
 )
 
@@ -13,10 +14,7 @@ import (
 
 // Answer is a client answer Node built: its status and the exact text
 // res.json would have sent.
-type Answer struct {
-	Status int
-	Body   string
-}
+type Answer = httpx.Answer
 
 func (c *Client) answer(ctx context.Context, path string, body any) (*Answer, bool, error) {
 	v, err := c.callWith(ctx, turnHTTP, path, body)

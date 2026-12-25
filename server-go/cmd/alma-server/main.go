@@ -9,6 +9,7 @@
 //	ALMA_NODE_SERVER  the Node server entry (default: server.mjs next to this
 //	                  binary, else bin/server.mjs in the working directory)
 //	ALMA_NODE_BIN     the node binary (default: node on PATH)
+//	ALMA_NO_NODE      1: never start Node; what only Node serves answers 501
 //	ALMA_NODE_PORT    a fixed private port for the Node server (default: any)
 //	ALMA_GO_ROUTES    which route groups Go serves: all (default), off (pure
 //	                  proxy), a list ("settings,health") or exclusions
@@ -380,6 +381,7 @@ func main() {
 			Args:   []string{"serve"},
 			Env:    env,
 			Port:   fixed,
+			Off:    isTruthyEnv(os.Getenv("ALMA_NO_NODE")),
 			// Node's headless entry exits within 4 s of SIGTERM; the desktop
 			// app SIGKILLs this process 5 s after asking.
 			StopTimeout: 3 * time.Second,

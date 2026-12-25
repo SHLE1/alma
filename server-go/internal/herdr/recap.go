@@ -13,6 +13,7 @@ import (
 	"crypto/sha1"
 	"encoding/hex"
 	"fmt"
+	"github.com/yetone/alma/server-go/internal/isodate"
 	"log"
 	"net/http"
 	"os"
@@ -23,7 +24,6 @@ import (
 	"time"
 	"unicode/utf16"
 
-	"github.com/yetone/alma/server-go/internal/cron"
 	"github.com/yetone/alma/server-go/internal/herdrtranscript"
 	"github.com/yetone/alma/server-go/internal/httpx"
 	"github.com/yetone/alma/server-go/internal/jsonx"
@@ -86,7 +86,7 @@ func recapTimeOf(it *herdrtranscript.Item) float64 {
 	if it == nil || it.Time == "" {
 		return 0
 	}
-	if t, ok := cron.DateParseISO(it.Time); ok {
+	if t, ok := isodate.Parse(it.Time); ok {
 		return t
 	}
 	return 0

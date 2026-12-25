@@ -21,6 +21,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"github.com/yetone/alma/server-go/internal/isodate"
 	"io"
 	"math"
 	"os"
@@ -32,7 +33,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/yetone/alma/server-go/internal/cron"
 	"github.com/yetone/alma/server-go/internal/herdrtranscript"
 	"github.com/yetone/alma/server-go/internal/jsonx"
 )
@@ -47,6 +47,8 @@ type RewindPoint struct {
 	// When the agent was last busy before the message, and first busy
 	// after it (ms; nil when it wasn't).
 	ActivityBefore, ActivityAfter *float64
+	// ActivityLast is when it was last busy before the next message.
+	ActivityLast *float64
 }
 
 const rewindChunk = 4 * 1024 * 1024
@@ -127,11 +129,14 @@ func RewindPoints(t *herdrtranscript.Transcript) ([]RewindPoint, error) {
 			if it.Kind == "user" && !it.Queued {
 				points = append(points, RewindPoint{ID: it.ID, Text: it.Text, Time: it.Time, Images: it.Images, At: at, End: at + int64(len(line)), ActivityBefore: lastActive})
 			} else if rewindActive(it.Kind) {
-				ms, ok := cron.DateParseISO(it.Time)
+				ms, ok := isodate.Parse(it.Time)
 				if !ok {
 					continue
 				}
 				lastActive = &ms
+				if n := len(points); n > 0 {
+					points[n-1].ActivityLast = &ms
+				}
 				for i := len(points) - 1; i >= 0 && points[i].ActivityAfter == nil; i-- {
 					points[i].ActivityAfter = &ms
 				}
@@ -157,11 +162,14 @@ func agyPoints(t *herdrtranscript.Transcript) ([]RewindPoint, error) {
 		if it.Kind == "user" && !it.Queued {
 			points = append(points, RewindPoint{ID: it.ID, Text: it.Text, Time: it.Time, Images: it.Images, At: -1, End: -1, ActivityBefore: lastActive})
 		} else if rewindActive(it.Kind) {
-			ms, ok := cron.DateParseISO(it.Time)
+			ms, ok := isodate.Parse(it.Time)
 			if !ok {
 				continue
 			}
 			lastActive = &ms
+			if n := len(points); n > 0 {
+				points[n-1].ActivityLast = &ms
+			}
 			for i := len(points) - 1; i >= 0 && points[i].ActivityAfter == nil; i-- {
 				points[i].ActivityAfter = &ms
 			}
@@ -178,7 +186,7 @@ func agyPoints(t *herdrtranscript.Transcript) ([]RewindPoint, error) {
 func CheckpointWindow(p RewindPoint) (after, before *float64) {
 	after = p.ActivityBefore
 	if after == nil {
-		if sent, ok := cron.DateParseISO(p.Time); ok && p.Time != "" {
+		if sent, ok := isodate.Parse(p.Time); ok && p.Time != "" {
 			v := sent - 5*60_000
 			after = &v
 		}

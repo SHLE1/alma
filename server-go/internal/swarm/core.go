@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/yetone/alma/server-go/internal/cliname"
 	"github.com/yetone/alma/server-go/internal/jsonx"
 )
 
@@ -602,14 +603,14 @@ func WakeText(m *Member, posts []*Post, title string) string {
 		lines[i] = PostLine(p, 3000)
 	}
 	return fmt.Sprintf("[swarm \"%s\"] New on the board for @%s:\n\n%s\n\n", clipLine(title, 60), m.Name, strings.Join(lines, "\n\n")) +
-		"Answer with `alma swarm post \"@<name> …\"`; `alma swarm read` shows the whole board."
+		"Answer with `" + cliname.Name + " swarm post \"@<name> …\"`; `" + cliname.Name + " swarm read` shows the whole board."
 }
 
 // NudgeText is nudgeText.
 func NudgeText(m *Member, parent string) string {
 	return fmt.Sprintf("[swarm] @%s, your turn ended with nothing on the board, so nobody knows what you found. ", m.Name) +
-		fmt.Sprintf("Post your result or your question now: `alma swarm post \"@%s [done] <result>\"` when your piece is finished, ", parent) +
-		fmt.Sprintf("or `alma swarm post \"@%s <question>\"`.", parent)
+		fmt.Sprintf("Post your result or your question now: `"+cliname.Name+" swarm post \"@%s [done] <result>\"` when your piece is finished, ", parent) +
+		fmt.Sprintf("or `"+cliname.Name+" swarm post \"@%s <question>\"`.", parent)
 }
 
 // WorkerPrompt is workerPrompt: a worker's first message.
@@ -630,13 +631,13 @@ Your brief (#` + strconv.Itoa(briefSeq) + ", from @" + adder + `) — it is ever
 
 ` + brief + `
 
-How the swarm works (the ` + "`swarm`" + ` skill has the details):
+How the swarm works (the ` + "`" + cliname.SwarmSkill + "`" + ` skill has the details):
 - Do the work in this folder yourself, with your own tools. The board is only for talking.
-- ` + "`alma swarm post \"@<name> <text>\"`" + ` writes to the board; @name wakes that member, @all every member (only for rules and decisions everyone needs). Refer to earlier posts as #<seq>.
-- When your piece is finished, post the result: ` + "`alma swarm post \"@" + adder + " [done] <what you did, where it is, what is left>\"`" + `, then end your turn.
-- Ending your turn parks you; a post that names you wakes you with it. Never loop on ` + "`alma swarm read`" + ` waiting for replies.
+- ` + "`" + cliname.Name + " swarm post \"@<name> <text>\"`" + ` writes to the board; @name wakes that member, @all every member (only for rules and decisions everyone needs). Refer to earlier posts as #<seq>.
+- When your piece is finished, post the result: ` + "`" + cliname.Name + " swarm post \"@" + adder + " [done] <what you did, where it is, what is left>\"`" + `, then end your turn.
+- Ending your turn parks you; a post that names you wakes you with it. Never loop on ` + "`" + cliname.Name + " swarm read`" + ` waiting for replies.
 - No greetings, acks or status chatter: post results, questions and decisions, short.
-- When your work splits, add helpers of your own: ` + "`alma swarm add <name> --brief \"<self-contained brief>\"`" + `.`
+- When your work splits, add helpers of your own: ` + "`" + cliname.Name + " swarm add <name> --brief \"<self-contained brief>\"`" + `.`
 }
 
 // LiveChannels is liveChannels: the member's channels still open.
