@@ -12,6 +12,7 @@ mod code;
 mod complete;
 mod icons;
 mod link;
+mod machine;
 mod model;
 mod net;
 #[cfg(feature = "dev")]

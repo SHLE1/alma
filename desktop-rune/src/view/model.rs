@@ -68,5 +68,5 @@ pub fn picker(s: &Ui, t: &'static Theme) -> El {
 fn choice(t: &'static Theme, key: String, name: &str, on: bool) -> El {
     let e = row().key(key).w_full().h(32.0).px(10.0).gap(8.0).center_y().radius(8.0).hover(t.hover).press(t.hover).role("menuitemradio");
     let e = e.child(text(name).font(TextStyleExt::regular(13.0)).color(t.fg).grow(1.0).shrink().truncate());
-    if on { e.child(icon(&icons::CHECK, 14.0).color(t.blue)) } else { e }
+    if on { e.child(icon(&icons::CHECK, 14.0).color(t.sub)) } else { e }
 }

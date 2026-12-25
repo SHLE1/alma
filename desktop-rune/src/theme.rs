@@ -36,11 +36,16 @@ pub struct Theme {
     /// The one chosen, the thing to press, what is on.
     pub accent: Color,
     pub on_accent: Color,
-    /// Numbers and marks on a tint of the accent.
+    /// Links.
     pub blue: Color,
-    pub blue_bg: Color,
-    /// Alive, or waiting for the person.
-    pub warm: Color,
+    /// The sidebar's quieter words and its rows' grounds, T3 Code's.
+    pub label: Color,
+    pub on: Color,
+    pub over: Color,
+    /// Where something stands, in T3's colours: at work, to be allowed, to be answered.
+    pub info: Color,
+    pub amber: Color,
+    pub indigo: Color,
     pub code: Color,
     pub inline: Color,
     pub inline_bg: Color,
@@ -61,7 +66,7 @@ fn rgba(v: u32, a: f32) -> Color {
 
 static LIGHT: LazyLock<Theme> = LazyLock::new(|| Theme {
     dark: false,
-    bg: rgb(0xf3f3f4),
+    bg: rgb(0xfafafa),
     main: rgb(0xffffff),
     tray: rgb(0xf6f6f7),
     card: rgb(0xffffff),
@@ -77,13 +82,17 @@ static LIGHT: LazyLock<Theme> = LazyLock::new(|| Theme {
     accent: rgb(0x2b68e0),
     on_accent: rgb(0xffffff),
     blue: rgb(0x2459c4),
-    blue_bg: rgba(0x2f6feb, 0.12),
-    warm: rgb(0xee5a1c),
+    label: rgb(0x5a5a62),
+    on: rgb(0xffffff),
+    over: rgba(0x18181b, 0.05),
+    info: rgb(0x1447e6),
+    amber: rgb(0xbb4d00),
+    indigo: rgb(0x4f39f6),
     code: rgb(0xf7f7f8),
-    inline: rgb(0xa5441c),
-    inline_bg: rgba(0xf2581b, 0.09),
-    green: rgb(0x1c7a45),
-    red: rgb(0xc2362f),
+    inline: rgb(0x1a1a1e),
+    inline_bg: rgba(0x14141c, 0.07),
+    green: rgb(0x007a55),
+    red: rgb(0xc10007),
     added: rgba(0x2da862, 0.15),
     removed: rgba(0xe0483e, 0.13),
     select: rgba(0x4b6bfb, 0.22),
@@ -91,7 +100,7 @@ static LIGHT: LazyLock<Theme> = LazyLock::new(|| Theme {
 
 static DARK: LazyLock<Theme> = LazyLock::new(|| Theme {
     dark: true,
-    bg: rgb(0x0b0b0d),
+    bg: rgb(0x000000),
     main: rgb(0x141416),
     tray: rgb(0x19191c),
     card: rgb(0x202023),
@@ -107,13 +116,17 @@ static DARK: LazyLock<Theme> = LazyLock::new(|| Theme {
     accent: rgb(0x2f6feb),
     on_accent: rgb(0xffffff),
     blue: rgb(0x8ab4ff),
-    blue_bg: rgba(0x4c8dff, 0.18),
-    warm: rgb(0xff6f33),
+    label: rgb(0xbbbbbb),
+    on: rgba(0xf7f8fa, 0.205),
+    over: rgba(0xf7f8fa, 0.17),
+    info: rgb(0x51a2ff),
+    amber: rgb(0xffb900),
+    indigo: rgb(0xa3b3ff),
     code: rgb(0x0f0f11),
-    inline: rgb(0xffa57d),
-    inline_bg: rgba(0xff6f33, 0.12),
-    green: rgb(0x62d391),
-    red: rgb(0xff8078),
+    inline: rgb(0xededf0),
+    inline_bg: rgba(0xffffff, 0.09),
+    green: rgb(0x00d492),
+    red: rgb(0xff6467),
     added: rgba(0x3fb971, 0.20),
     removed: rgba(0xf0564c, 0.20),
     select: rgba(0x7f9bff, 0.32),
@@ -126,13 +139,18 @@ pub fn theme(dark: bool) -> &'static Theme {
     if dark { &DARK } else { &LIGHT }
 }
 
-/// A project's own colour, told from its name: its ink, and the tint under it.
+/// A project's own colour, told from its name as T3 Code tells it: its ink,
+/// and the tint under it.
 pub fn hue(t: &Theme, name: &str) -> (Color, Color) {
-    const DARK: [u32; 8] = [0xff9a5c, 0x7fb0ff, 0x67d6a3, 0xd79bff, 0xffc94d, 0xff8fa8, 0x63d3e0, 0xb0c46a];
-    const LIGHT: [u32; 8] = [0xb8500f, 0x2459c4, 0x14704a, 0x8138bd, 0x8a5c00, 0xb8284e, 0x0b6a78, 0x566a10];
-    let n = name.bytes().fold(5381u32, |h, b| h.wrapping_mul(33) ^ u32::from(b)) as usize % DARK.len();
+    const DARK: [u32; 18] = [
+        0x99a1af, 0xff6467, 0xff8904, 0xffb900, 0xfdc700, 0x9ae600, 0x05df72, 0x00d492, 0x00d5be, 0x00d3f2, 0x00bcff, 0x51a2ff, 0x7c86ff, 0xa684ff, 0xc27aff, 0xed6aff, 0xfb64b6, 0xff637e,
+    ];
+    const LIGHT: [u32; 18] = [
+        0x4a5565, 0xe7000b, 0xf54900, 0xe17100, 0xd08700, 0x5ea500, 0x00a63e, 0x009966, 0x009689, 0x0092b8, 0x0084d1, 0x155dfc, 0x4f39f6, 0x7f22fe, 0x9810fa, 0xc800de, 0xe60076, 0xec003f,
+    ];
+    let n = name.trim().to_lowercase().chars().fold(0, |h, c| (h * 31 + c as usize) % DARK.len());
     let ink = rgb(if t.dark { DARK[n] } else { LIGHT[n] });
-    (ink, Color { a: if t.dark { 0.17 } else { 0.12 }, ..ink })
+    (ink, Color { a: 0.14, ..ink })
 }
 
 pub const HERO: TextStyle = TextStyle { line_height: 36.0, tracking: -0.4, ..TextStyle::new(27.0, 500.0) };
@@ -141,7 +159,7 @@ pub const BODY: TextStyle = TextStyle::new(14.0, 400.0);
 pub const STRONG: TextStyle = TextStyle::new(14.0, 600.0);
 pub const SMALL: TextStyle = TextStyle::new(12.0, 400.0);
 pub const LABEL: TextStyle = TextStyle::new(12.0, 500.0);
-pub const TINY: TextStyle = TextStyle::new(8.0, 700.0);
+pub const TINY: TextStyle = TextStyle { family: Family::SystemMono, ..TextStyle::new(8.25, 700.0) };
 /// Text to be read, not scanned.
 pub const PROSE: TextStyle = TextStyle { line_height: 26.0, ..TextStyle::new(15.0, 400.0) };
 pub const CODE: TextStyle = TextStyle { line_height: 19.0, family: Family::SystemMono, ..TextStyle::new(12.5, 400.0) };

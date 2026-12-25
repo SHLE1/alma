@@ -1,7 +1,7 @@
 //! The icons of the design, 16 units square with 1.5 strokes, and the agents'
 //! own marks.
 
-use rune::{Color, El, Icon, icon};
+use rune::{Color, El, Icon, icon, row};
 
 use crate::theme::Theme;
 
@@ -66,14 +66,62 @@ line!(SLIDERS, r#"<path d="M2 5h6M11.500 5H14M2 11h2.500M8 11h6"/><circle cx="9.
 line!(KEYS, r#"<rect x="1.750" y="4" width="12.500" height="8" rx="1.500"/><path d="M4.500 6.750v.1M7 6.750v.1M9.300 6.750v.1M11.600 6.750v.1M5.500 9.500h5"/>"#);
 line!(DOTS, r#"<circle cx="3.5" cy="8" r="1.1" fill="currentColor" stroke="none"/><circle cx="8" cy="8" r="1.1" fill="currentColor" stroke="none"/><circle cx="12.5" cy="8" r="1.1" fill="currentColor" stroke="none"/>"#);
 
-line!(CHAT, r#"<path d="M13.500 8a5.500 5.500 0 0 1-8 4.900L2.500 13.500l.7-2.800A5.500 5.500 0 1 1 13.500 8z"/>"#);
 line!(GLOBE, r#"<circle cx="8" cy="8" r="6"/><path d="M2 8h12M8 2c2 1.800 2.800 3.800 2.800 6S10 12.200 8 14C6 12.200 5.200 10.200 5.200 8S6 3.800 8 2z"/>"#);
 
-/// A folder, as the system draws one.
-pub static FOLDER_BLUE: Icon = Icon::svg(
-    "alma-folder-blue",
-    r##"<svg viewBox="0 0 16 16"><path d="M1.500 4.200A1.700 1.700 0 0 1 3.200 2.500h2.700c.5 0 .9.2 1.200.5l1 1h4.700a1.700 1.700 0 0 1 1.700 1.700v1H1.500z" fill="#2b8ae6"/><path d="M1.500 6h13v5.800a1.700 1.700 0 0 1-1.700 1.700H3.200a1.700 1.700 0 0 1-1.700-1.700z" fill="#54b0ff"/></svg>"##,
+/// Lucide's (ISC), as T3 Code's sidebar has them.
+macro_rules! lucide {
+    ($name:ident, $body:literal) => {
+        pub static $name: Icon = Icon::svg(
+            concat!("lucide-", stringify!($name)),
+            concat!(
+                r#"<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">"#,
+                $body,
+                "</svg>"
+            ),
+        );
+    };
+}
+
+lucide!(NO_PROJECT, r#"<path d="M10 17H7l-4 4v-7M14 17h1M14 3h1M19 3a2 2 0 0 1 2 2M21 14v1a2 2 0 0 1-2 2M21 9v1M3 9v1M5 3a2 2 0 0 0-2 2M9 3h1"/>"#);
+lucide!(LAPTOP, r#"<path d="M20 16V7a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v9m16 0H4m16 0 1.280 2.550a1 1 0 0 1-.9 1.450H3.620a1 1 0 0 1-.9-1.450L4 16"/>"#);
+lucide!(MONITOR, r#"<rect width="20" height="14" x="2" y="3" rx="2"/><path d="M8 21h8M12 17v4"/>"#);
+lucide!(HELPERS, r#"<path d="M12 8V4H8M2 14h2M20 14h2M15 13v2M9 13v2"/><rect width="16" height="12" x="4" y="8" rx="2"/>"#);
+lucide!(PINNED, r#"<path d="M12 17v5M9 10.760a2 2 0 0 1-1.110 1.790l-1.780.9A2 2 0 0 0 5 15.240V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.760a2 2 0 0 0-1.110-1.790l-1.780-.9A2 2 0 0 1 15 10.760V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>"#);
+lucide!(FIND, r#"<circle cx="11" cy="11" r="8"/><path d="m21 21-4.300-4.300"/>"#);
+lucide!(WRITE, r#"<path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.840a.5.5 0 0 1-.620-.620l.840-2.873a2 2 0 0 1 .506-.852z"/>"#);
+lucide!(AT_WORK, r#"<path d="M10.100 2.182a10 10 0 0 1 3.800 0M13.900 21.818a10 10 0 0 1-3.800 0M17.609 3.721a10 10 0 0 1 2.690 2.700M2.182 13.900a10 10 0 0 1 0-3.800M20.279 17.609a10 10 0 0 1-2.700 2.690M21.818 10.100a10 10 0 0 1 0 3.800M3.721 6.391a10 10 0 0 1 2.700-2.690M6.391 20.279a10 10 0 0 1-2.690-2.700"/>"#);
+
+/// A sign: a filled shape, and the glyph that is cut out of it.
+pub struct Sign {
+    shape: Icon,
+    glyph: Icon,
+}
+
+macro_rules! sign {
+    ($name:ident, $shape:literal, $glyph:literal) => {
+        pub static $name: Sign = Sign {
+            shape: Icon::svg(concat!("sign-", stringify!($name)), concat!(r#"<svg viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round">"#, $shape, "</svg>")),
+            glyph: Icon::svg(
+                concat!("cut-", stringify!($name)),
+                concat!(r#"<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.500" stroke-linecap="round" stroke-linejoin="round"><path d=""#, $glyph, r#""/></svg>"#),
+            ),
+        };
+    };
+}
+
+sign!(DONE_SIGN, r#"<circle cx="12" cy="12" r="10"/>"#, "m7.500 12 3 3 6-6");
+sign!(ALERT_SIGN, r#"<circle cx="12" cy="12" r="10"/>"#, "M12 7v5.500M12 16.500h.01");
+sign!(ASK_SIGN, r#"<circle cx="12" cy="12" r="10"/>"#, "M9.100 9a3 3 0 0 1 5.820 1c0 2-2.910 3-2.910 3M12 17h.01");
+sign!(
+    SHIELD_SIGN,
+    r#"<path d="M20 13c0 5-3.500 7.500-7.660 8.950a1 1 0 0 1-.670-.01C7.500 20.500 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.500-1.200 6.240-2.720a1.170 1.170 0 0 1 1.520 0C14.510 3.810 17 5 19 5a1 1 0 0 1 1 1z"/>"#,
+    "M12 8v4M12 16h.01"
 );
+
+/// A sign on `ground`, which shows through its glyph.
+pub fn sign(s: &'static Sign, size: f32, ink: Color, ground: Color) -> El {
+    row().size(size, size).child(icon(&s.shape, size).color(ink)).child(row().absolute(0.0, 0.0).child(icon(&s.glyph, size).color(ground)))
+}
 
 pub static CLAUDE: Icon = Icon::svg(
     "alma-claude",
@@ -99,13 +147,13 @@ pub fn agent(kind: &str) -> &'static Icon {
     }
 }
 
-/// An agent's mark in its own colour.
+/// An agent's mark, in T3 Code's colours: Claude's is its own, the others are ink.
 pub fn logo(t: &Theme, kind: &str, size: f32) -> El {
-    icon(agent(kind), size).color(match kind {
-        "claude" => Color::srgb(0xd97757),
-        "pi" => t.fg,
-        _ => t.sub,
-    })
+    match kind {
+        "claude" => icon(agent(kind), size).color(Color::srgb(0xd97757)),
+        "codex" | "pi" => icon(agent(kind), size).icon_one_color().color(t.fg),
+        _ => icon(agent(kind), size).color(t.sub),
+    }
 }
 
 /// The same, for one at rest.

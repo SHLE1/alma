@@ -3,7 +3,7 @@
 
 use rune::{Align, Color, El, Icon, ScrollSpec, Side, Tx, col, el, icon, row, text, text_input};
 
-use super::side::WIDTH;
+use super::side::{NAME, R, WIDTH, chosen};
 use super::{BAR, HEAD, TextStyleExt, button, menu, side_button, tool};
 use crate::agents::{effort_name, model_name};
 use crate::icons;
@@ -25,12 +25,13 @@ const AGENTS: &[&str] = &["claude", "codex", "pi", "opencode", "amp", "agy", "om
 
 /// The settings' pages, where the sessions are otherwise.
 pub fn nav(s: &Ui, t: &'static Theme, lead: f32) -> El {
-    let line = |key: &'static str, i: &'static Icon, name: &'static str| {
-        row().key(key).w_full().h(34.0).px(10.0).gap(10.0).center_y().radius(9.0).child(icon(i, 16.0).color(t.sub)).child(text(name).font(BODY).color(t.fg))
+    let line = |key: &'static str, i: &'static Icon, name: &'static str, on: bool| {
+        let ink = if on { t.fg } else { t.label };
+        row().key(key).w_full().h(32.0).px(8.0).gap(8.0).center_y().radius(R).child(icon(i, 16.0).color(ink)).child(text(name).font(NAME).color(ink))
     };
     let pages = PAGES.iter().map(|(p, name, i)| {
-        let e = line(name, i, name).role("tab");
-        let e = if s.set.page == *p { super::raised(t, e, 9.0) } else { e.hover(t.hover).press(t.row) };
+        let e = line(name, i, name, s.set.page == *p).role("tab");
+        let e = if s.set.page == *p { chosen(t, e) } else { e.hover(t.over) };
         e.on_press(|s: &mut Ui| s.turn_to(*p))
     });
     col()
@@ -42,7 +43,7 @@ pub fn nav(s: &Ui, t: &'static Theme, lead: f32) -> El {
         .child(
             row().h(BAR).w_full().center_y().justify_end().pl(lead).window_drag().child(tool(t, "hide-side", &icons::SIDE, "收起侧栏", false).on_press(|s: &mut Ui| s.hide_side = true)),
         )
-        .child(line("back", &icons::BACK, "返回").hover(t.hover).on_press(|s: &mut Ui, tx: &mut Tx| s.leave_settings(tx)))
+        .child(line("back", &icons::BACK, "返回", false).hover(t.over).on_press(|s: &mut Ui, tx: &mut Tx| s.leave_settings(tx)))
         .child(el().h(8.0))
         .child(col().w_full().gap(2.0).children(pages))
 }
@@ -124,7 +125,7 @@ fn select<V: Clone + PartialEq + 'static>(s: &Ui, t: &'static Theme, key: String
             .press(t.hover)
             .role("option")
             .child(text(name).font(TextStyleExt::regular(13.0)).color(t.fg).grow(1.0).truncate());
-        let e = if on { e.child(icon(&icons::CHECK, 14.0).color(t.blue)) } else { e };
+        let e = if on { e.child(icon(&icons::CHECK, 14.0).color(t.sub)) } else { e };
         e.on_press(move |s: &mut Ui| pick(s, &v))
     });
     let list = col().key("options").w_full().max_h(320.0).scroll(ScrollSpec::default()).children(rows);

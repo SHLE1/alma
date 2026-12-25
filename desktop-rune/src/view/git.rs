@@ -186,7 +186,7 @@ fn visit(url: &str, tx: &mut Tx) {
 fn check(t: &'static Theme, i: usize, r: &Check) -> El {
     let (mark, c) = match r.state.as_str() {
         "failure" => (&icons::CLOSE, t.red),
-        "pending" => (&icons::DASH, t.warm),
+        "pending" => (&icons::DASH, t.amber),
         _ => (&icons::CHECK, t.green),
     };
     let e = row().key(format!("check-{i}")).w_full().h(30.0).gap(8.0).center_y().radius(6.0).child(icon(mark, 14.0).color(c)).child(text(r.name.as_str()).font(BODY).color(if r.state == "success" { t.sub } else { t.fg }).grow(1.0).truncate());
@@ -245,14 +245,14 @@ pub fn place(s: &Ui, t: &'static Theme) -> Vec<El> {
     };
     let names = ["当前目录", "新 worktree"];
     let from = s.start_from();
-    let mut e = row().key("place").center_y().child(chip("apart", if apart { &icons::BRANCH } else { &icons::FOLDER_BLUE }, names[usize::from(apart)]).on_press(|s: &mut Ui| toggle_menu(s, Menu::Apart)));
+    let mut e = row().key("place").center_y().child(chip("apart", if apart { &icons::BRANCH } else { &icons::FOLDER }, names[usize::from(apart)]).on_press(|s: &mut Ui| toggle_menu(s, Menu::Apart)));
     if apart {
         let name = if from.is_empty() { "从默认分支".to_owned() } else { format!("从 {from}") };
         e = e.child(chip("from", &icons::COMMIT, &name).on_press(|s: &mut Ui, tx: &mut Tx| s.branch_menu(tx)));
     }
     match s.menu {
         Some(Menu::Apart) => {
-            e = e.child(menu(t, "apart", Side::Bottom, Align::Start, 160.0).children([(false, &icons::FOLDER_BLUE), (true, &icons::BRANCH)].map(|(on, i)| {
+            e = e.child(menu(t, "apart", Side::Bottom, Align::Start, 160.0).children([(false, &icons::FOLDER), (true, &icons::BRANCH)].map(|(on, i)| {
                 item(t, if on { "apart-new" } else { "apart-here" }, i, names[usize::from(on)], on == apart).on_press(move |s: &mut Ui| s.pick_apart(on))
             })));
         }

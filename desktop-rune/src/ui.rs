@@ -248,6 +248,7 @@ pub struct Ui {
     pub fresh: Fresh,
     pub starting: Option<Starting>,
     pictures: pictures::Pictures,
+    pub machine: crate::machine::Machine,
     pub menu: Option<Menu>,
     pub show_working: bool,
     pub show_done: bool,
@@ -435,6 +436,9 @@ impl Ui {
         self.load_agents();
         self.load_prefs();
         self.load_archive();
+        if self.machine.name.is_empty() {
+            l.run(|_| crate::machine::read(), |s, m, _| s.machine = m);
+        }
     }
 
     fn load_archive(&self) {
@@ -533,6 +537,7 @@ impl Ui {
         let had = !self.threads().is_empty();
         self.announce(&snap);
         self.snap = snap;
+        self.load_logos();
         self.show_threads(had);
         if self.workspace(&self.fresh.workspace).is_none() {
             self.fresh.workspace = self.snap.workspaces.first().map(|w| w.workspace_id.clone()).unwrap_or_default();

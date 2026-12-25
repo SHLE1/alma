@@ -118,7 +118,7 @@ fn ask(s: &Ui, t: &'static Theme, p: &Prompt) -> El {
         let badge = if on {
             badge.fill(t.accent).child(icon(&icons::CHECK, 12.0).color(t.on_accent))
         } else {
-            badge.fill(t.blue_bg).child(text((at + 1).to_string()).font(LABEL).color(t.blue))
+            badge.fill(t.fill).child(text((at + 1).to_string()).font(LABEL).color(t.sub))
         };
         let r = row()
             .key(format!("option-{n}"))
@@ -298,7 +298,7 @@ fn place(s: &Ui, t: &'static Theme, new: bool) -> Vec<El> {
     vec![match s.standing().filter(|g| !g.branch.is_empty()) {
         Some(g) => word(icon(&icons::BRANCH, 14.0).color(t.mute), &g.branch),
         None if s.project(p).is_empty() => return vec![],
-        None => word(icon(&icons::FOLDER_BLUE, 14.0), s.project(p)),
+        None => word(icon(&icons::FOLDER, 14.0).color(t.mute), s.project(p)),
     }]
 }
 
@@ -324,7 +324,7 @@ pub fn hero(s: &Ui, t: &'static Theme) -> El {
             .w_full()
             .items_center()
             .gap(18.0)
-            .child(icon(&icons::FOLDER_BLUE, 56.0))
+            .child(icon(&icons::FOLDER, 40.0).color(t.mute))
             .child(super::button(t, "project", "添加项目", true).on_press(|s: &mut Ui, tx: &mut Tx| s.add_project(tx)));
     };
     let name = project_name(w);
@@ -345,8 +345,6 @@ pub fn hero(s: &Ui, t: &'static Theme) -> El {
                 .on_press(|s: &mut Ui| toggle_menu(s, Menu::Project)),
         );
     }
-    let (ink, tint) = hue(t, name);
-    let two: String = name.chars().take(2).collect::<String>().to_uppercase();
     line.gap(4.0)
         .child(text("在").font(HERO).color(t.sub))
         .child(
@@ -360,7 +358,7 @@ pub fn hero(s: &Ui, t: &'static Theme) -> El {
                 .hover(t.hover)
                 .press(t.row)
                 .label(format!("项目，{name}"))
-                .child(row().size(30.0, 30.0).radius(9.0).continuous_corners().fill(tint).center().child(text(two).font(TextStyle13).color(ink)))
+                .child(super::side::mark(s, t, name, 28.0))
                 .child(text(name).font(HERO).color(t.fg).max_w(320.0).truncate())
                 .child(icon(&icons::DOWN, 16.0).color(t.mute))
                 .on_press(|s: &mut Ui| toggle_menu(s, Menu::Project)),
@@ -396,9 +394,6 @@ fn shot(t: &'static Theme, x: &Shot) -> El {
         tx.focus("composer", false);
     }))
 }
-
-#[allow(non_upper_case_globals)]
-const TextStyle13: rune::tok::TextStyle = rune::tok::TextStyle::new(13.0, 700.0);
 
 fn mode_icon(m: Permission) -> &'static Icon {
     match m {
@@ -449,7 +444,7 @@ fn menus(s: &Ui, t: &'static Theme, new: bool, agent: &str) -> Option<El> {
         Menu::Project => menu(t, "project", Side::Bottom, Align::Center, 240.0)
             .children(s.snap.workspaces.iter().map(|w| {
                 let id = w.workspace_id.clone();
-                let e = item(t, format!("in-{id}"), if w.is_home() { &icons::CHAT } else { &icons::FOLDER_BLUE }, project_name(w), id == s.fresh.workspace);
+                let e = item(t, format!("in-{id}"), if w.is_home() { &icons::NO_PROJECT } else { &icons::FOLDER }, project_name(w), id == s.fresh.workspace);
                 // One with sessions stays: closing it would close them.
                 let bare = !w.is_home() && !s.snap.panes.iter().any(|p| p.workspace_id == id);
                 let e = e.hover_group().children(bare.then(|| {

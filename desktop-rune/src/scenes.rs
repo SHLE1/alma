@@ -26,6 +26,7 @@ pub const ALL: &[(&str, fn(&mut Ui))] = &[
     ("model", model),
     ("new", new),
     ("home", home),
+    ("t3", t3),
     ("home-chat", |s| {
         open(s, "2", json!([{"id": "u", "kind": "user", "text": "列出这里的文件"}, {"id": "a", "kind": "assistant", "text": "一共 12 个。"}]));
         home(s);
@@ -121,6 +122,7 @@ fn base(s: &mut Ui) {
         {"id": "x", "title": "修复托盘图标", "cwd": "/src/alma", "archived_at": NOW - 1500.0 * MIN},
         {"id": "y", "title": "压缩日志", "cwd": "/src/relay", "archived_at": NOW - 3000.0 * MIN},
     ]}));
+    s.machine = crate::machine::Machine { name: "MacBook Air".into(), laptop: true };
     s.installed = ["claude", "codex", "pi"].map(String::from).to_vec();
     s.models = crate::agents::Models::read(&json!({
         "models": [{"id": "opus", "label": "Opus"}, {"id": "sonnet", "label": "Sonnet"}, {"id": "haiku", "label": "Haiku"}, {"id": "opusplan", "label": "Opus Plan Mode"}, {"id": "sonnet[1m]", "label": "Sonnet (1M context)"}],
@@ -267,6 +269,27 @@ fn new(s: &mut Ui) {
 }
 
 /// Sessions without a project, beside one with.
+/// The sessions of a T3 Code sidebar, to lay the two side by side.
+fn t3(s: &mut Ui) {
+    let pane = |id: &str, ws: &str, agent: &str, title: &str, status: &str, ago: f64| json!({"pane_id": id, "tab_id": format!("t{id}"), "workspace_id": ws, "agent": agent, "turn_title": title, "agent_status": status, "last_active": NOW - ago * MIN, "cwd": "/src"});
+    open(s, "1", json!([{"id": "u", "kind": "user", "text": "撰写 Issue"}, {"id": "a", "kind": "assistant", "text": "好了。"}]));
+    base(s);
+    s.snap = Snapshot::read(&json!({
+        "workspaces": [{"workspace_id": "k", "label": "Kettu"}, {"workspace_id": "c", "label": "CCTP"}, {"workspace_id": "t", "label": "trading-terminal"}, {"workspace_id": "h", "label": "~", "folder": "~"}],
+        "panes": [
+            pane("1", "k", "claude", "kettuai/kettu 撰写 Issue（IMG_2041.png）", "idle", 0.0),
+            pane("2", "c", "claude", "液态玻璃下拉框手机端帧率优化", "done", 20.0),
+            pane("3", "t", "codex", "前端文字排版优化参考评估", "idle", 190.0),
+            pane("4", "h", "claude", "整理下载目录", "idle", 310.0),
+            pane("5", "t", "codex", "删除旧的行情表", "blocked", 320.0),
+            pane("6", "c", "pi", "升级构建脚本", "working", 0.0),
+        ],
+    }));
+    s.show_working = true;
+    s.sel = "1".into();
+    s.place = Place::Chat;
+}
+
 fn home(s: &mut Ui) {
     base(s);
     let pane = |id: &str, ws: &str, title: &str, status: &str, ago: f64| json!({"pane_id": id, "tab_id": format!("t{id}"), "workspace_id": ws, "agent": "claude", "terminal_title_stripped": title, "agent_status": status, "last_active": NOW - ago * MIN, "cwd": "~"});

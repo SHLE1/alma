@@ -136,7 +136,7 @@ fn header(s: &Ui, t: &'static Theme, lead: f32, trail: f32, shell: bool) -> El {
     let mut bar = row().h(HEAD).w_full().center_y().gap(4.0).pl(if lead > 0.0 { lead + 10.0 } else { 16.0 }).pr(trail + 8.0).window_drag();
     bar = bar
         .children(side_button(s, t))
-        .children((!project.is_empty()).then(|| row().gap(8.0).center_y().child(side::mark(t, &project)).child(text(project.clone()).font(BODY).color(t.mute)).child(text("/").font(BODY).color(t.mute).opacity(0.6))))
+        .children((!project.is_empty()).then(|| row().gap(8.0).center_y().child(side::mark(s, t, &project, 16.0)).child(text(project.clone()).font(BODY).color(t.mute)).child(text("/").font(BODY).color(t.mute).opacity(0.6))))
         .child(match side::name_field(s, t, &s.sel, false) {
             Some(field) => field.grow(1.0).no_window_drag(),
             None => text(title).font(STRONG).color(t.fg).pl(4.0).grow(1.0).shrink().truncate(),
@@ -245,14 +245,14 @@ pub fn menu(t: &'static Theme, on: impl Into<String>, side: Side, align: Align, 
 pub fn item(t: &'static Theme, key: impl Into<String>, i: &'static Icon, name: &str, on: bool) -> El {
     let e = row().key(key.into()).w_full().h(34.0).px(10.0).gap(10.0).center_y().radius(8.0).hover(t.hover).press(t.hover).role("menuitem");
     let e = e.child(icon(i, 16.0).color(t.sub)).child(text(name).font(TextStyleExt::regular(13.0)).color(t.fg).grow(1.0).truncate());
-    if on { e.child(icon(&icons::CHECK, 14.0).color(t.blue)) } else { e }
+    if on { e.child(icon(&icons::CHECK, 14.0).color(t.sub)) } else { e }
 }
 
 /// `item` for an agent, by its own mark.
 pub fn agent_item(t: &'static Theme, key: String, kind: &str, on: bool) -> El {
     let e = row().key(key).w_full().h(34.0).px(10.0).gap(10.0).center_y().radius(8.0).hover(t.hover).press(t.hover).role("menuitem");
     let e = e.child(icons::logo(t, kind, 16.0)).child(text(crate::model::agent_name(kind)).font(TextStyleExt::regular(13.0)).color(t.fg).grow(1.0).truncate());
-    if on { e.child(icon(&icons::CHECK, 14.0).color(t.blue)) } else { e }
+    if on { e.child(icon(&icons::CHECK, 14.0).color(t.sub)) } else { e }
 }
 
 /// Nine dots a wave goes through: something is at work. One element, drawn a

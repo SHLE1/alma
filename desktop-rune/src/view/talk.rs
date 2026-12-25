@@ -136,7 +136,7 @@ fn busy(t: &'static Theme, n: Turn, now: f64) -> El {
         .h(22.0)
         .gap(10.0)
         .center_y()
-        .child(super::alive(t.warm, 14.0))
+        .child(super::alive(t.mute, 14.0))
         .child(text(if n.thinking { "思考中" } else { "工作中" }).font(BODY).color(t.sub))
         .child(text(took).font(TextStyle { features: "'tnum' 1", ..BODY }).color(t.mute))
 }

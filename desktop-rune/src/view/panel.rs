@@ -189,7 +189,7 @@ fn tree(t: &'static Theme, dirs: &HashMap<String, Vec<Node>>, open: &BTreeSet<St
         let path = n.path.clone();
         let mut r = row().key(n.path.clone()).w_full().h(28.0).pl(8.0 + 16.0 * depth as f32).pr(8.0).gap(6.0).center_y().radius(6.0).hover(t.hover);
         r = if n.dir {
-            r.child(icon(&icons::RIGHT, 12.0).icon_rotation(if on { std::f32::consts::FRAC_PI_2 } else { 0.0 }).color(t.mute)).child(icon(&icons::FOLDER_BLUE, 16.0))
+            r.child(icon(&icons::RIGHT, 12.0).icon_rotation(if on { std::f32::consts::FRAC_PI_2 } else { 0.0 }).color(t.mute)).child(icon(&icons::FOLDER, 16.0).color(t.mute))
         } else {
             r.child(el().size(12.0, 12.0)).child(icon(file_icon(&n.name), 16.0).color(kind(t, &n.name)))
         };

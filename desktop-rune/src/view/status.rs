@@ -65,7 +65,7 @@ fn todos(s: &Ui, t: &'static Theme) -> Option<El> {
     if s.show_todos {
         e = e.child(col().w_full().px(14.0).pb(10.0).gap(6.0).children(all.iter().enumerate().map(|(i, d)| {
             let over = d.status == "completed";
-            let mark = if over { icon(&icons::DONE, 16.0).color(t.green) } else if d.status == "in_progress" { super::alive(t.warm, 14.0) } else { icon(&icons::DASH, 16.0).color(t.mute) };
+            let mark = if over { icon(&icons::DONE, 16.0).color(t.green) } else if d.status == "in_progress" { super::alive(t.info, 14.0) } else { icon(&icons::DASH, 16.0).color(t.mute) };
             row().key(i.to_string()).w_full().gap(8.0).child(row().h(20.0).center_y().child(mark)).child(text(d.content.as_str()).font(BODY.lh(20.0)).color(if over { t.mute } else { t.fg }).grow(1.0).shrink().wrap())
         })));
     }
