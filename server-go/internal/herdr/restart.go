@@ -427,7 +427,7 @@ func (h *hubSession) restartAgentWithOptions(paneID, thenPrompt, fallbackAgent, 
 			return "", rpcErr("unsupported_agent", name+" does not support per-pane permission modes")
 		}
 		if ParsePermissionModeFor(*agentPtr, permissionMode) == "" {
-			return "", rpcErr("unsupported_agent", *agentPtr+" has no auto mode")
+			return "", rpcErr("unsupported_agent", *agentPtr+" has no "+permissionMode+" mode")
 		}
 	} else if agentPtr == nil || !isResumable(*agentPtr) || *agentPtr == "agy" {
 		// agy's live conversation is read from its lock by AgySessions; normal
@@ -483,7 +483,7 @@ func (h *hubSession) restartAgentWithOptions(paneID, thenPrompt, fallbackAgent, 
 			if settingsCwd == "" && pane.foregroundCwd != nil {
 				settingsCwd = *pane.foregroundCwd
 			}
-			if sm := h.s.Runtime.CoreSource.ClaudeSettingsPerm(settingsCwd); sm == PermissionModeAuto || sm == PermissionModeBypass {
+			if sm := h.s.Runtime.CoreSource.ClaudeSettingsPerm(settingsCwd); sm != "" && sm != PermissionModeAsk {
 				flags = append([]string{"--permission-mode", "default"}, flags...)
 			}
 		}

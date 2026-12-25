@@ -98,10 +98,10 @@ func (p Prefs) with(patch []byte) (Prefs, error) {
 	}
 	if c.Permission != nil {
 		switch *c.Permission {
-		case herdr.PermissionModeAsk, herdr.PermissionModeAuto, herdr.PermissionModeBypass:
+		case herdr.PermissionModeAsk, herdr.PermissionModeEdits, herdr.PermissionModeAuto, herdr.PermissionModeBypass:
 			p.Permission = *c.Permission
 		default:
-			return p, errors.New("permission is ask, auto or bypass")
+			return p, errors.New("permission is ask, edits, auto or bypass")
 		}
 	}
 	if c.Notify != nil {
