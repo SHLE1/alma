@@ -61,6 +61,16 @@ pub struct Workspace {
     pub workspace_id: String,
     pub label: String,
     pub folder: String,
+    pub git_repo: bool,
+    pub worktree_setting: WorktreeSetting,
+}
+
+/// Whether a project's new sessions get a worktree, and from which branch.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct WorktreeSetting {
+    pub on: bool,
+    pub base: String,
 }
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]

@@ -120,7 +120,7 @@ fn line(s: &Ui, t: &'static Theme, r: &Row) -> El {
     }
 }
 
-fn prose(t: &Theme) -> MarkdownStyle {
+pub fn prose(t: &Theme) -> MarkdownStyle {
     MarkdownStyle::neutral(t.dark)
         .text(t.fg)
         .muted(t.mute)

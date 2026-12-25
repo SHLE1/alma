@@ -9,11 +9,18 @@ impl Ui {
             return;
         }
         self.panel = Some(Panel::Changes { of: None, open: None });
+        self.load_changes();
+        self.load_git();
+    }
+
+    pub(super) fn load_changes(&self) {
         let Some(l) = &self.link else { return };
         let pane = self.sel.clone();
         l.get(format!("/api/git/changes?pane={}", enc(&pane)), move |s, r, _| {
             if let (true, Some(Panel::Changes { of, .. })) = (s.sel == pane, &mut s.panel) {
-                *of = Some(r.ok().and_then(read).unwrap_or_default());
+                let new: Changes = r.ok().and_then(read).unwrap_or_default();
+                s.git.skip.retain(|p| new.files.iter().any(|f| f.path == *p));
+                *of = Some(new);
             }
         });
     }

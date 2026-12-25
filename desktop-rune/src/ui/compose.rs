@@ -63,6 +63,7 @@ impl Ui {
         if let Some(w) = self.workspace(&self.fresh.workspace).filter(|w| !w.folder.is_empty()) {
             body["cwd"] = w.folder.clone().into();
         }
+        self.place_in(&mut body);
         l.run(
             move |port| {
                 // The same id asks after the same launch.
@@ -117,6 +118,7 @@ impl Ui {
         }
         self.settled();
         self.ask_pending();
+        self.load_git();
     }
 
     /// Words that were not sent go back to where they were written, unless

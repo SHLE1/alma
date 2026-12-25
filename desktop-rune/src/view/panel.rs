@@ -5,7 +5,7 @@ use std::collections::{BTreeSet, HashMap};
 
 use rune::{El, GrowthSpec, ScrollSpec, Tx, col, el, icon, row, text};
 
-use super::{BAR, tool};
+use super::{BAR, git, tool};
 use crate::icons;
 use crate::model::{Changed, Child};
 use crate::theme::*;
@@ -23,10 +23,21 @@ pub fn view(s: &Ui, p: &Panel, t: &'static Theme) -> El {
             let body = match of {
                 None => list("changes"),
                 Some(c) if c.files.is_empty() => list("changes").child(row().w_full().px(10.0).py(6.0).child(text("没有改动").font(BODY).color(t.mute))),
-                Some(c) => list("changes").children(c.files.iter().map(|f| changed(t, f, open.as_ref()))),
+                Some(c) => col()
+                    .w_full()
+                    .grow(1.0)
+                    .min_h(0.0)
+                    .child(list("changes").children(c.files.iter().map(|f| changed(s, t, f, open.as_ref()))))
+                    .children(git::commit_box(s, t, c.files.len())),
             };
             (420.0, of.as_ref().map(|c| c.branch.clone()).filter(|b| !b.is_empty()).unwrap_or_else(|| "改动".into()), sum, body)
         }
+        Panel::Pull(p) => (
+            420.0,
+            p.as_ref().map_or_else(|| "PR".to_owned(), |p| format!("PR #{}", p.number)),
+            p.as_ref().map(|p| git::pull_link(t, &p.url)),
+            git::pull(s, t, p.as_ref()),
+        ),
         Panel::Files { file: Some((path, txt)), .. } => {
             let lines = txt.as_ref().map_or(0, |x| x.lines.len());
             let body = col().key("file").w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec::default()).child(
@@ -111,7 +122,7 @@ fn child(t: &'static Theme, c: &Child) -> El {
     }
 }
 
-fn counts(t: &'static Theme, add: i64, del: i64) -> El {
+pub fn counts(t: &'static Theme, add: i64, del: i64) -> El {
     let e = row().gap(6.0);
     if add < 0 {
         return e.child(text("二进制").font(SMALL).color(t.mute));
@@ -119,14 +130,15 @@ fn counts(t: &'static Theme, add: i64, del: i64) -> El {
     e.children((add > 0).then(|| text(format!("+{add}")).font(SMALL).color(t.green))).children((del > 0).then(|| text(format!("−{del}")).font(SMALL).color(t.red)))
 }
 
-fn changed(t: &'static Theme, f: &Changed, open: Option<&(String, Diff)>) -> El {
+fn changed(s: &Ui, t: &'static Theme, f: &Changed, open: Option<&(String, Diff)>) -> El {
     let shown = open.filter(|o| o.0 == f.path);
     let path = f.path.clone();
     let name = base(&f.path);
     let dir = f.path.strip_suffix(name).unwrap_or_default().trim_end_matches('/');
     let mut head = row()
         .key("head")
-        .w_full()
+        .grow(1.0)
+        .shrink()
         .h(32.0)
         .px(10.0)
         .gap(8.0)
@@ -138,7 +150,9 @@ fn changed(t: &'static Theme, f: &Changed, open: Option<&(String, Diff)>) -> El 
     if f.new {
         head = head.child(text("新").font(SMALL).color(t.mute));
     }
-    let mut e = col().key(f.path.clone()).w_full().child(head.child(counts(t, f.add, f.del)).on_press(move |s: &mut Ui| s.open_diff(&path)));
+    let mut e = col().key(f.path.clone()).w_full().child(
+        row().w_full().children(s.standing().map(|_| git::tick(t, &f.path, !s.git.skip.contains(&f.path)))).child(head.child(counts(t, f.add, f.del)).on_press(move |s: &mut Ui| s.open_diff(&path))),
+    );
     if let Some((_, d)) = shown
         && let Some(lines) = &d.lines
     {

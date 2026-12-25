@@ -16,9 +16,11 @@ use crate::theme::TERM;
 
 mod compose;
 mod files;
+mod git;
 mod keys;
 mod session;
 
+pub use git::*;
 pub use keys::Input;
 
 pub const TERM_SIZE: f32 = 13.0;
@@ -48,6 +50,14 @@ pub enum Menu {
     Agent,
     Project,
     Handoff,
+    /// What there is to do in the repository, and which branch gets it.
+    Git,
+    GitWhere,
+    /// How a pull request is merged.
+    Way,
+    /// Where a new session works, and what its worktree starts from.
+    Apart,
+    From,
     /// A session's own, under its header button.
     Session,
 }
@@ -110,6 +120,7 @@ pub enum Panel {
     Changes { of: Option<Changes>, open: Option<(String, Diff)> },
     Files { dirs: HashMap<String, Vec<Node>>, open: BTreeSet<String>, file: Option<(String, Option<FileText>)> },
     Children,
+    Pull(Option<Pull>),
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -136,6 +147,10 @@ pub struct Fresh {
     pub workspace: String,
     pub mode: Permission,
     pub busy: bool,
+    /// A worktree of its own, once picked, and what it starts from.
+    /// Each with the project it was picked for.
+    pub apart: Option<(String, bool)>,
+    pub from: Option<(String, String)>,
 }
 
 /// A session on its way: shown before herdr lists it.
@@ -165,6 +180,7 @@ pub struct Ui {
     pub suggestion: String,
     pub children: Vec<Child>,
     pub panel: Option<Panel>,
+    pub git: Git,
 
     pub drafts: HashMap<String, TextEdit>,
     pub search: Option<TextEdit>,
@@ -408,6 +424,7 @@ impl Ui {
                 }
                 true
             }
+            Some("git_step") => self.git_stepped(&v),
             Some("lead_changed") => {
                 self.load_children();
                 false
@@ -461,6 +478,7 @@ impl Ui {
             tx.focus_when_shown("composer", false);
         } else if before != after {
             self.ask_pending();
+            self.load_git();
         }
         true
     }
@@ -562,6 +580,7 @@ impl Ui {
         self.suggestion.clear();
         self.children.clear();
         self.panel = None;
+        self.git.leave();
         self.menu = None;
         self.error.clear();
         self.loading_older = false;
@@ -595,6 +614,7 @@ impl Ui {
         }
         self.ask_pending();
         self.load_children();
+        self.load_git();
     }
 
     pub fn show_chat(&mut self, tx: &mut Tx) {

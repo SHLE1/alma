@@ -1,6 +1,7 @@
 //! The window, drawn from `Ui`.
 
 mod composer;
+mod git;
 mod panel;
 mod settings;
 mod side;
@@ -40,7 +41,7 @@ fn new(s: &Ui, t: &'static Theme, lead: f32) -> El {
     col()
         .child(row().h(BAR).w_full().center_y().pl(lead + 12.0).window_drag().children(side_button(s, t)))
         .child(
-            col().grow(1.0).w_full().px(24.0).pb(100.0).center().child(col().w_full().max_w(680.0).gap(8.0).children(composer::error(s, t)).child(composer::view(s, t))),
+            col().grow(1.0).w_full().px(24.0).pb(100.0).center().child(col().w_full().max_w(680.0).gap(8.0).children(composer::error(s, t)).child(composer::view(s, t)).children(git::place(s, t))),
         )
 }
 
@@ -51,7 +52,7 @@ fn session(s: &Ui, cx: &mut Cx<Ui>, t: &'static Theme, lead: f32, trail: f32) ->
         cx.wake_at_wall_time(std::time::SystemTime::now() + std::time::Duration::from_secs(1));
     }
     let body = if s.place == Place::Term {
-        term::view(s, cx, t)
+        col().grow(1.0).min_h(0.0).w_full().children(composer::error(s, t).map(|e| row().w_full().px(20.0).pb(8.0).child(e))).child(term::view(s, cx, t))
     } else {
         col().grow(1.0).min_h(0.0).w_full().child(talk::view(s, t)).child(
             row().w_full().px(24.0).pb(20.0).justify_center().child(col().grow(1.0).shrink().max_w(760.0).gap(8.0).children(composer::above(s, t)).child(composer::view(s, t))),
@@ -61,7 +62,7 @@ fn session(s: &Ui, cx: &mut Cx<Ui>, t: &'static Theme, lead: f32, trail: f32) ->
     if s.menu == Some(Menu::Session) {
         main = main.child(session_menu(s, t, shell));
     }
-    let mut both = row().child(main);
+    let mut both = row().child(main.children(git::menus(s, t)));
     if let Some(p) = &s.panel {
         both = both.child(panel::view(s, p, t));
     }
@@ -98,6 +99,7 @@ fn header(s: &Ui, t: &'static Theme, lead: f32, trail: f32, shell: bool) -> El {
                 .child(segment(t, "终端", on).on_press(|s: &mut Ui, tx: &mut Tx| s.show_term(tx))),
         );
     }
+    bar = bar.children(git::bar(s, t));
     let files = matches!(s.panel, Some(Panel::Files { .. }));
     let changes = matches!(s.panel, Some(Panel::Changes { .. }));
     bar = bar
