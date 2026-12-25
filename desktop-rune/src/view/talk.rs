@@ -5,7 +5,7 @@ use std::borrow::Cow;
 use rune::{El, GrowthSpec, ScrollSpec, Tx, col, icon, row, text};
 use rune_kit_core::{Markdown, MarkdownStyle};
 
-use super::button;
+use super::{button, message};
 use crate::chat::{Body, Load, Row, Step};
 use crate::icons;
 use crate::theme::*;
@@ -18,7 +18,9 @@ const SAME: f32 = 16.0;
 /// stands apart, and an answer reads as one stretch.
 fn space(over: &Body, under: &Body) -> f32 {
     match (over, under) {
-        (Body::User { .. }, _) | (_, Body::User { .. }) => 32.0,
+        // Their buttons stand in this room.
+        (Body::User { .. }, _) | (Body::Text { .. }, Body::User { .. }) => 32.0 - message::BUTTONS,
+        (_, Body::User { .. }) => 32.0,
         (Body::Text { .. }, Body::Text { .. }) => SAME,
         (Body::Text { .. }, _) | (_, Body::Text { .. }) => 20.0,
         _ => SAME,
@@ -47,13 +49,13 @@ pub fn view(s: &Ui, t: &'static Theme) -> El {
             80.0,
             move |s: &Ui, i| if i < more { Cow::Borrowed("older") } else { s.chat.rows.get(i - more).map_or(Cow::Borrowed(""), |r| Cow::Borrowed(r.key.as_str())) },
             move |s: &Ui, i| {
-                let e = if i < more { Some(older(t)) } else { s.chat.rows.get(i - more).map(|r| line(s, t, r)) };
+                let e = if i < more { Some(older(t)) } else { s.chat.rows.get(i - more).map(|r| message::with_buttons(s, t, i - more, line(s, t, r))) };
                 let over = i.checked_sub(more + 1).and_then(|n| s.chat.rows.get(n)).zip(s.chat.rows.get(i.saturating_sub(more)));
                 let over = over.map_or(if i > 0 { SAME } else { 0.0 }, |(a, b)| space(&a.body, &b.body));
                 row().w_full().px(24.0).pt(over).justify_center().children(e.map(|e| col().grow(1.0).shrink().max_w(WIDTH).child(e)))
             },
         )
-        .virtual_rows_version((&c.pane, c.rev));
+        .virtual_rows_version((&c.pane, c.rev, message::version(s)));
     area.pt(20.0).pb(18.0).scroll(ScrollSpec::stick_bottom()).child(list)
 }
 

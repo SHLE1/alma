@@ -37,7 +37,9 @@ impl Snapshot {
         let mut panes: Vec<Pane> = read_list(v.get("panes"));
         // A name given to a session (a thread's title, a swarm member's) is its tab's.
         for t in read_list::<Tab>(v.get("tabs")) {
-            if t.label.is_empty() || t.label == "main" || t.label.bytes().all(|b| b.is_ascii_digit()) {
+            // Without a name herdr may say the tab's number; "2026" is a name.
+            let number = t.label.bytes().all(|b| b.is_ascii_digit()) && t.number.is_none_or(|n| n.to_string() == t.label);
+            if t.label.is_empty() || t.label == "main" || number {
                 continue;
             }
             for p in panes.iter_mut().filter(|p| p.tab_id == t.tab_id && p.label.is_empty()) {
@@ -53,6 +55,7 @@ impl Snapshot {
 struct Tab {
     tab_id: String,
     label: String,
+    number: Option<f64>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
@@ -117,6 +120,12 @@ pub struct Session {
 impl Pane {
     pub fn kind(&self) -> &str {
         if self.agent.is_empty() { &self.agent_session.agent } else { &self.agent }
+    }
+
+    /// Whether its conversation can be cut and forked: the agent opens a
+    /// session file again.
+    pub fn cuts(&self) -> bool {
+        matches!(self.kind(), "claude" | "codex" | "pi" | "omp")
     }
 
     pub fn title(&self) -> &str {
@@ -212,13 +221,15 @@ pub struct Page {
     pub start: i64,
     pub end: i64,
     pub queued: Vec<Queued>,
+    /// The agent's session it was read from.
+    pub session: String,
 }
 
 impl Page {
     pub fn read(v: &Value) -> Page {
         let p = v.get("page").unwrap_or(&Value::Null);
         let n = |k: &str| p.get(k).and_then(Value::as_f64).unwrap_or(0.0) as i64;
-        Page { items: read_list(p.get("items")), start: n("start"), end: n("end"), queued: read_list(v.get("queued")) }
+        Page { items: read_list(p.get("items")), start: n("start"), end: n("end"), queued: read_list(v.get("queued")), session: v.get("session_id").and_then(Value::as_str).unwrap_or_default().to_owned() }
     }
 }
 
@@ -330,10 +341,10 @@ mod tests {
     #[test]
     fn a_session_goes_by_its_tabs_name() {
         let s = Snapshot::read(&json!({
-            "tabs": [{"tab_id": "a", "label": "verifier"}, {"tab_id": "b", "label": "2"}],
-            "panes": [{"pane_id": "p", "tab_id": "a", "turn_title": "x"}, {"pane_id": "q", "tab_id": "b", "turn_title": "y"}],
+            "tabs": [{"tab_id": "a", "label": "verifier"}, {"tab_id": "b", "label": "2", "number": 2}, {"tab_id": "c", "label": "2026", "number": 3}],
+            "panes": [{"pane_id": "p", "tab_id": "a", "turn_title": "x"}, {"pane_id": "q", "tab_id": "b", "turn_title": "y"}, {"pane_id": "r", "tab_id": "c", "turn_title": "z"}],
         }));
-        assert_eq!((s.panes[0].title(), s.panes[1].title()), ("verifier", "y"));
+        assert_eq!((s.panes[0].title(), s.panes[1].title(), s.panes[2].title()), ("verifier", "y", "2026"));
     }
 
     /// GET /api/herdr/pending's, as alma-core writes it.

@@ -247,7 +247,7 @@ fn menus(s: &Ui, t: &'static Theme, new: bool, agent: &str) -> Option<El> {
                 Permission::ALL.into_iter().filter(|m| m.fits(agent)).map(|m| item(t, m.wire(), mode_icon(m), m.name(), m == now).on_press(move |s: &mut Ui| s.set_mode(m))),
             )
         }
-        Menu::Session => return None,
+        Menu::Session | Menu::Card => return None,
     })
 }
 
