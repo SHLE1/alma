@@ -195,8 +195,11 @@ impl Ui {
             };
             let said = v.get("text").and_then(Value::as_str).unwrap_or_default();
             let d = s.drafts.entry(pane.clone()).or_default();
-            let all = if d.text.trim().is_empty() { said.to_owned() } else { format!("{said}\n\n{}", d.text) };
-            *d = TextEdit::new(all);
+            if d.text.trim().is_empty() {
+                s.give_back(&pane, said);
+            } else {
+                *d = TextEdit::new(format!("{}\n\n{}", crate::shots::split(said).1, d.text));
+            }
             if !here {
                 return;
             }

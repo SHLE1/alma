@@ -4,10 +4,7 @@ use super::*;
 
 impl Ui {
     pub fn send(&mut self, tx: &mut Tx) {
-        let text = self.draft().text.trim().to_owned();
-        if text.is_empty() || self.draft().is_composing() {
-            return;
-        }
+        let Some(text) = self.message().filter(|_| !self.draft().is_composing()) else { return };
         if self.place == Place::New {
             return self.launch(text, tx);
         }
@@ -22,7 +19,7 @@ impl Ui {
             return self.enqueue(text);
         }
         let (Some(l), pane) = (self.link.clone(), self.sel.clone()) else { return };
-        self.draft().clear();
+        self.sent();
         self.suggestion.clear();
         self.error.clear();
         let key = self.chat.send(&text, self.now());
@@ -34,7 +31,7 @@ impl Ui {
             if let Some(c) = s.chat_of(&pane) {
                 c.unsend(&key);
             }
-            s.give_back(&pane, text);
+            s.give_back(&pane, &text);
             s.report(r);
         });
     }
@@ -47,6 +44,7 @@ impl Ui {
             return;
         }
         self.fresh.busy = true;
+        self.sent();
         self.leave();
         let id = format!("rune-{:.0}", self.now());
         self.sel = id.clone();
@@ -57,9 +55,8 @@ impl Ui {
         self.starting = Some(Starting {
             agent: self.fresh.agent.clone(),
             project: self.workspace(&self.fresh.workspace).map(|w| project_name(w).to_owned()).unwrap_or_default(),
-            title: text.lines().next().unwrap_or_default().to_owned(),
+            title: crate::shots::line(&text).to_owned(),
         });
-        self.drafts.remove(NEW);
         tx.focus_when_shown("composer", false);
         let mut body = json!({
             "id": id,
@@ -100,7 +97,7 @@ impl Ui {
                 let (pane, unsent) = match got {
                     Ok(v) => v,
                     Err(why) => {
-                        s.give_back(NEW, text);
+                        s.give_back(NEW, &text);
                         if here {
                             s.starting = None;
                             s.go(Place::New, tx);
@@ -122,8 +119,8 @@ impl Ui {
 
     /// The session on screen has its pane.
     fn began(&mut self, pane: String) {
-        let words = self.drafts.remove(&self.sel);
-        self.drafts.extend(words.map(|d| (pane.clone(), d)));
+        let written = self.take_written(&self.sel.clone());
+        self.put_written(pane.clone(), written);
         self.chat.pane.clone_from(&pane);
         self.chat.asked = self.fresh.picks.get(self.agent()).cloned().unwrap_or_default();
         self.sel = pane;
@@ -134,20 +131,11 @@ impl Ui {
         self.ask_pending();
     }
 
-    /// Words that were not sent go back to where they were written, unless
-    /// new ones were typed there meanwhile.
-    pub(super) fn give_back(&mut self, to: &str, text: String) {
-        let d = self.drafts.entry(to.to_owned()).or_default();
-        if d.text.is_empty() {
-            *d = TextEdit::new(text);
-        }
-    }
-
     pub(super) fn unsent(&mut self, pane: &str, text: String) {
         if let Some(c) = self.chat_of(pane) {
             c.take_back(&text);
         }
-        self.give_back(pane, text);
+        self.give_back(pane, &text);
     }
 
     /// Esc to the agent, as its own terminal takes it.
@@ -233,21 +221,6 @@ impl Ui {
                 s.add_files(&files, tx);
             }
         });
-    }
-
-    /// The agents run here, so a file goes in by its path.
-    pub fn add_files(&mut self, files: &[std::path::PathBuf], tx: &mut Tx) {
-        let paths: Vec<String> = files
-            .iter()
-            .map(|f| {
-                let p = f.display().to_string();
-                if p.contains(char::is_whitespace) { format!("\"{p}\"") } else { p }
-            })
-            .collect();
-        let d = self.draft();
-        let gap = if d.text.is_empty() || d.text.ends_with(char::is_whitespace) { "" } else { " " };
-        *d = TextEdit::new(format!("{}{gap}{} ", d.text, paths.join(" ")));
-        tx.focus_when_shown("composer", false);
     }
 
     /// Delegation and swarms are skills of the agent: named first in a message,

@@ -27,7 +27,7 @@ pub const BAR: f32 = 52.0;
 pub fn root(s: &Ui, cx: &mut Cx<Ui>) -> El {
     let t = theme(cx.system_dark());
     let inset = cx.chrome_insets();
-    let mut all = row().key("window").w_full().h_full().fill(t.bg).on_paste(|s: &mut Ui, text, tx| s.paste(text, tx));
+    let mut all = row().key("window").w_full().h_full().fill(t.bg).on_paste_content(|s: &mut Ui, c, tx| s.paste(c, tx));
     if !s.hide_side {
         all = all.child(side::view(s, t, inset.leading));
     }

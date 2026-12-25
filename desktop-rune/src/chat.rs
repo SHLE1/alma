@@ -11,6 +11,7 @@ use serde_json::Value;
 
 use crate::agents::Pick;
 use crate::model::{Item, Kind, Page, Queued, Todo, Tool, read};
+use crate::shots;
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub enum Load {
@@ -61,6 +62,8 @@ pub struct Chat {
     /// Row identity of user items this window sent, by item id.
     keys: HashMap<String, String>,
     sends: u64,
+    /// The pictures that went with them, by row key.
+    shots: HashMap<String, Vec<String>>,
     session: String,
     /// The session a rewind left: until the agent is known to be in the new
     /// one, pages still come from it, with what was taken back.
@@ -167,6 +170,10 @@ impl Chat {
         self.sends += 1;
         let key = format!("sent-{}", self.sends);
         let after = self.items.iter().rev().find(|i| i.said()).map(|i| i.id.clone());
+        let shots: Vec<String> = shots::split(text).0.iter().map(|p| shots::url(p)).collect();
+        if !shots.is_empty() {
+            self.shots.insert(key.clone(), shots);
+        }
         self.sent.push(Sent { key: key.clone(), text: text.to_owned(), at: now, after });
         self.settle();
         key
@@ -295,12 +302,12 @@ impl Chat {
                     let key = self.keys.get(&i.id).unwrap_or(&i.id).clone();
                     let text = i.text.trim().to_owned();
                     out.push(Row {
-                        key,
                         body: match i.kind {
-                            _ if i.said() => Body::User { text, images: i.images.iter().filter_map(|v| v.get("url")?.as_str().map(str::to_owned)).collect() },
+                            _ if i.said() => self.mine(&key, i),
                             Kind::Assistant => Body::Text { text, streaming: i.streaming },
                             _ => Body::Note(text),
                         },
+                        key,
                     });
                 }
             }
@@ -309,13 +316,24 @@ impl Chat {
         if let Some((id, text)) = self.live.as_ref().filter(|(_, t)| !t.trim().is_empty()) {
             out.push(Row { key: format!("live-{id}"), body: Body::Text { text: text.trim().to_owned(), streaming: true } });
         }
-        out.extend(self.sent.iter().map(|s| Row { key: s.key.clone(), body: Body::User { text: s.text.trim().to_owned(), images: vec![] } }));
+        out.extend(self.sent.iter().map(|s| Row { key: s.key.clone(), body: Body::User { text: shots::split(&s.text).1.to_owned(), images: self.shots.get(&s.key).cloned().unwrap_or_default() } }));
         out
+    }
+
+    /// One sent from here keeps the pictures it was drawn with.
+    fn mine(&self, key: &str, i: &Item) -> Body {
+        let (paths, text) = shots::split(&i.text);
+        let images = match self.shots.get(key) {
+            Some(own) => own.clone(),
+            None if i.images.is_empty() => paths.iter().map(|p| shots::url(p)).collect(),
+            None => i.images.iter().filter_map(|v| v.get("url")?.as_str().map(str::to_owned)).collect(),
+        };
+        Body::User { text: text.to_owned(), images }
     }
 }
 
 fn same(a: &str, b: &str) -> bool {
-    let words = |s: &str| s.split_whitespace().map(str::to_owned).collect::<Vec<_>>();
+    let words = |s: &str| shots::split(s).1.split_whitespace().map(str::to_owned).collect::<Vec<_>>();
     words(a) == words(b)
 }
 
@@ -477,6 +495,17 @@ mod tests {
         c.upsert(vec![Item { kind: Kind::Notice, command: "input".into(), ..user("n1", "/deploy") }, says("a2", "好了")], 12);
         assert_eq!(keys(&c), ["a1", &k, "a2"]);
         assert!(matches!(&c.rows[1].body, Body::User { text, .. } if text == "/deploy"));
+    }
+
+    #[test]
+    fn a_picture_sent_stays_the_one_drawn() {
+        let mut c = Chat::new("p");
+        c.replace(page(vec![], 0, 0));
+        let k = c.send("/a/herdr/uploads/1.png 看看", 0.0);
+        let mine = Body::User { text: "看看".into(), images: vec![shots::url("/a/herdr/uploads/1.png")] };
+        assert_eq!(c.rows, [Row { key: k.clone(), body: mine.clone() }]);
+        c.upsert(vec![Item { images: vec![json!({"url": "/api/herdr/image/x.png"})], ..user("u1", "[Image #1] 看看") }], 1);
+        assert_eq!(c.rows, [Row { key: k, body: mine }]);
     }
 
     #[test]

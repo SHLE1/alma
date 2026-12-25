@@ -2,13 +2,13 @@
 
 use std::borrow::Cow;
 
-use rune::{Align, El, Icon, Side, Tx, col, el, icon, row, text, text_input};
+use rune::{Align, El, Icon, Side, SurfaceFit, Tx, col, el, icon, row, text, text_input};
 
 use super::{item, menu, toggle_menu};
 use crate::icons;
 use crate::model::{AgentStatus, Prompt, agent_name};
 use crate::theme::*;
-use crate::ui::{Menu, Online, Permission, Place, Ui, project_name};
+use crate::ui::{Menu, Online, Permission, Place, Shot, Ui, project_name};
 
 pub fn above(s: &Ui, t: &'static Theme) -> Vec<El> {
     let mut out: Vec<El> = error(s, t).into_iter().chain(super::status::rows(s, t)).collect();
@@ -113,8 +113,10 @@ pub fn view(s: &Ui, t: &'static Theme) -> El {
     let working = s.current().is_some_and(|p| p.agent_status == AgentStatus::Working);
     let empty = rune::TextEdit::default();
     let draft = s.drafts.get(s.draft_key()).unwrap_or(&empty);
-    let blank = draft.text.trim().is_empty();
-    let hint = !new && !s.suggestion.is_empty() && draft.text.is_empty();
+    let shots = s.shots();
+    let blank = draft.text.trim().is_empty() && shots.is_empty();
+    let ready = s.message().is_some();
+    let hint = !new && shots.is_empty() && !s.suggestion.is_empty() && draft.text.is_empty();
     let field = text_input(draft, BODY.lh(22.0))
         .key("composer")
         .w_full()
@@ -127,6 +129,7 @@ pub fn view(s: &Ui, t: &'static Theme) -> El {
         .on_edit(Ui::draft)
         .on_input_change(|s: &mut Ui, _| s.typing())
         .on_submit(|s: &mut Ui, tx| s.send(tx))
+        .on_input_paste(Ui::paste_in)
         .on_input_key(Ui::compose_key);
     let mut bar = row().w_full().center_y().ml(-8.0);
     bar = bar.child(chip(t, "add", None, "", false).label("添加").child(icon(&icons::PLUS, 16.0).color(t.sub)).on_press(|s: &mut Ui| toggle_menu(s, Menu::Add)));
@@ -161,9 +164,9 @@ pub fn view(s: &Ui, t: &'static Theme) -> El {
     bar = bar.child(if working && blank {
         round("stop", &icons::STOP, "停止", false).on_press(Ui::stop)
     } else if s.editing().is_some() {
-        round("save", &icons::CHECK, "保存", !blank).disabled(blank).on_press(|s: &mut Ui, tx: &mut Tx| s.send(tx))
+        round("save", &icons::CHECK, "保存", ready).disabled(!ready).on_press(|s: &mut Ui, tx: &mut Tx| s.send(tx))
     } else {
-        round("send", &icons::UP, "发送", !blank && !s.fresh.busy).disabled(blank || s.fresh.busy).on_press(|s: &mut Ui, tx: &mut Tx| s.send(tx))
+        round("send", &icons::UP, "发送", ready && !s.fresh.busy).disabled(!ready || s.fresh.busy).on_press(|s: &mut Ui, tx: &mut Tx| s.send(tx))
     });
     let mut e = col()
         .key("box")
@@ -177,10 +180,25 @@ pub fn view(s: &Ui, t: &'static Theme) -> El {
         .fill(t.card)
         .border(1.0, t.line)
         .on_drop_files(|s: &mut Ui, files, tx| s.add_files(files, tx))
+        .children((!shots.is_empty()).then(|| row().key("shots").w_full().gap(8.0).flex_wrap().children(shots.iter().map(|x| shot(t, x)))))
         .child(field)
         .child(bar);
     e = e.children(menus(s, t, new, agent)).children(super::complete::view(s, t));
     e
+}
+
+fn shot(t: &'static Theme, x: &Shot) -> El {
+    let key = x.key;
+    let pic = el().size(56.0, 56.0).radius(8.0).label("图片").opacity(if x.ready() { 1.0 } else { 0.5 });
+    let pic = match &x.pic {
+        Some(p) => pic.pixels_fit(p.pixels(), SurfaceFit::Fill),
+        None => pic.fill(t.code),
+    };
+    let off = row().key("off").absolute(36.0, 2.0).size(18.0, 18.0).radius(9.0).center().fill(t.card).hover(t.fill).label("移除").child(icon(&icons::CLOSE, 10.0).color(t.fg));
+    el().key(format!("shot-{key}")).size(56.0, 56.0).child(pic).child(off.on_press(move |s: &mut Ui, tx: &mut Tx| {
+        s.remove_shot(key);
+        tx.focus("composer", false);
+    }))
 }
 
 #[allow(non_upper_case_globals)]
@@ -221,7 +239,7 @@ fn menus(s: &Ui, t: &'static Theme, new: bool, agent: &str) -> Option<El> {
             }
             m = m.child(item(t, "swarm", &icons::BOARD, "蜂群", false).on_press(|s: &mut Ui, tx: &mut Tx| s.use_skill("alma-code-swarm", tx)));
             if !new {
-                let on = !s.drafts.get(s.draft_key()).is_none_or(|d| d.text.trim().is_empty()) && s.editing().is_none() && s.current().is_some_and(|p| p.scheduled_send.text.is_empty());
+                let on = s.message().is_some() && s.editing().is_none() && s.current().is_some_and(|p| p.scheduled_send.text.is_empty());
                 m = m.child(row().h(8.0)).child(item(t, "later", &icons::CLOCK, "定时发送", false).opacity(if on { 1.0 } else { 0.4 }).disabled(!on).on_press(|s: &mut Ui, tx: &mut Tx| s.open_later(tx)));
             }
             m
