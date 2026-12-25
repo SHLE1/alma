@@ -20,9 +20,7 @@ const SAME: f32 = 16.0;
 /// stands apart, and an answer reads as one stretch.
 fn space(over: &Body, under: &Body) -> f32 {
     match (over, under) {
-        // Their buttons stand in this room.
-        (Body::User { .. }, _) | (Body::Text { .. }, Body::User { .. }) => 32.0 - message::BUTTONS,
-        (_, Body::User { .. }) => 32.0,
+        (Body::User { .. }, _) | (_, Body::User { .. }) => 32.0,
         (Body::Text { .. }, Body::Text { .. }) => SAME,
         (Body::Text { .. }, _) | (_, Body::Text { .. }) => 20.0,
         _ => SAME,
@@ -53,7 +51,11 @@ pub fn view(s: &Ui, t: &'static Theme) -> El {
             move |s: &Ui, i| {
                 let e = if i < more { Some(older(t)) } else { s.chat.rows.get(i - more).map(|r| message::with_buttons(s, t, i - more, line(s, t, r, false))) };
                 let over = i.checked_sub(more + 1).and_then(|n| s.chat.rows.get(n)).zip(s.chat.rows.get(i.saturating_sub(more)));
-                let over = over.map_or(if i > 0 { SAME } else { 0.0 }, |(a, b)| space(&a.body, &b.body));
+                let over = over.map_or(if i > 0 { SAME } else { 0.0 }, |(a, b)| {
+                    // Their buttons stand in this room.
+                    let taken = matches!((&a.body, &b.body), (Body::User { .. }, _) | (Body::Text { .. }, Body::User { .. }));
+                    space(&a.body, &b.body) - if taken { message::BUTTONS } else { 0.0 }
+                });
                 row().w_full().px(24.0).pt(over).justify_center().children(e.map(|e| col().grow(1.0).shrink().max_w(WIDTH).child(e)))
             },
         )
