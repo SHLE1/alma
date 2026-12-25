@@ -915,7 +915,7 @@ func (s *CoreSource) callCore(method string, p *jsonx.Object, timeout time.Durat
 		tabID := val(tab, "id")
 		spaceID := val(space, "id")
 		var stay *jsonx.Object
-		if val(p, KeepWorkspaceParam) == true {
+		if KeepSpaces || val(p, KeepWorkspaceParam) == true {
 			stay = s.keptSpace(space, terminalsIn(val(tab, "root"), nil))
 		}
 		err = s.closeTerminals(terminalsIn(val(tab, "root"), nil), func(spaces []any) []any {

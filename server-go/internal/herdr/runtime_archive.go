@@ -17,6 +17,9 @@ const archiveCallTimeout = 10 * time.Second
 // nil when the workspace has another tab (or isn't known). herdr drops a
 // workspace whose last tab closes, and the Past chats row with it.
 func KeepWorkspaceParams(snapshot any, tabID string, folder string) *jsonx.Object {
+	if KeepSpaces {
+		return nil // it stays without a tab
+	}
 	tabs := asAnyList(ccGet(snapshot, "tabs"))
 	panes := asAnyList(ccGet(snapshot, "panes"))
 	// tabs.find(...)?.workspace_id ?? panes.find(...)?.workspace_id
