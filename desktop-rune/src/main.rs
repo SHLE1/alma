@@ -4,8 +4,11 @@
 #![forbid(unsafe_code)]
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
+mod agents;
 mod ansi;
 mod chat;
+mod clock;
+mod complete;
 mod icons;
 mod link;
 mod model;

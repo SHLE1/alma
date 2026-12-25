@@ -2,14 +2,14 @@
 
 use std::borrow::Cow;
 
-use rune::{Cycle, El, GrowthSpec, ScrollSpec, Tx, col, el, icon, row, text};
+use rune::{Align, Cycle, El, GrowthSpec, ScrollSpec, Side, SurfaceFit, Tx, col, el, icon, row, text};
 use rune_kit_core::{Markdown, MarkdownStyle};
 
 use super::button;
 use crate::chat::{Body, Load, Row, Step, Turn};
 use crate::icons;
 use crate::theme::*;
-use crate::ui::Ui;
+use crate::ui::{SIDE, Ui};
 
 const WIDTH: f32 = 760.0;
 const SAME: f32 = 16.0;
@@ -53,9 +53,25 @@ pub fn view(s: &Ui, t: &'static Theme) -> El {
                 row().w_full().px(24.0).pt(over).justify_center().children(e.map(|e| col().grow(1.0).shrink().max_w(WIDTH).child(e)))
             },
         )
-        .virtual_rows_version((&c.pane, c.rev));
+        .virtual_rows_version((&c.pane, c.rev, s.pictures_in()));
     let turn = s.turn().map(|n| row().key("turn").w_full().px(24.0).pt(20.0).justify_center().child(col().grow(1.0).shrink().max_w(WIDTH).child(busy(t, n, s.now()))));
-    area.pt(20.0).pb(18.0).scroll(ScrollSpec::stick_bottom()).child(list).children(turn)
+    let area = area.pt(20.0).pb(18.0).scroll(ScrollSpec::stick_bottom()).on_scroll_tail_gap(200.0, |s: &mut Ui, away| s.away = away).child(list).children(turn);
+    let down = s.away.then(|| {
+            row()
+                .key("to-end")
+                .anchored("chat", Side::Bottom, Align::Center, -42.0)
+                .raise()
+                .size(32.0, 32.0)
+                .radius(16.0)
+                .center()
+                .fill(t.card)
+                .border(1.0, t.line)
+                .hover(t.hover)
+                .label("回到底部")
+                .child(icon(&icons::DOWN, 14.0).color(t.sub))
+                .on_press(|_: &mut Ui, tx: &mut Tx| tx.scroll_to_bottom("chat"))
+    });
+    col().w_full().grow(1.0).min_h(0.0).child(area).children(down)
 }
 
 /// That the agent is at it, and for how long.
@@ -99,8 +115,8 @@ fn line(s: &Ui, t: &'static Theme, r: &Row) -> El {
             if !said.is_empty() {
                 b = b.child(text(said.as_str()).font(PROSE.lh(22.0)).color(t.fg).wrap().selectable(true));
             }
-            if *images > 0 {
-                b = b.child(row().gap(6.0).center_y().child(icon(&icons::CLIP, 14.0).color(t.mute)).child(text(format!("{images} 张图片")).font(SMALL).color(t.mute)));
+            if !images.is_empty() {
+                b = b.child(row().gap(8.0).flex_wrap().children(images.iter().map(|u| picture(s, t, u))));
             }
             b
         }
@@ -117,6 +133,20 @@ fn line(s: &Ui, t: &'static Theme, r: &Row) -> El {
             .render(&prose(t)),
         Body::Note(note) => text(crate::chat::clip(note, 12)).font(SMALL.lh(18.0)).color(t.mute).wrap().selectable(true),
         Body::Work { line, running, steps } => work(s, t, &r.key, line, *running, steps),
+    }
+}
+
+/// Its room is kept from the start, so that the text under it stays put.
+fn picture(s: &Ui, t: &'static Theme, url: &str) -> El {
+    let p = s.picture(url);
+    let (w, h) = p.and_then(|p| p.intrinsic_size()).map_or((SIDE, SIDE * 0.625), |[w, h]| {
+        let k = (SIDE / w.max(h).max(1.0)).min(1.0);
+        (w * k, h * k)
+    });
+    let e = el().size(w, h).radius(8.0).label("图片");
+    match p {
+        Some(p) => e.pixels_fit(p.pixels(), SurfaceFit::Fit),
+        None => e.fill(t.code),
     }
 }
 
@@ -156,7 +186,10 @@ fn step(s: &Ui, t: &'static Theme, p: &Step) -> El {
     let color = if p.failed { t.red } else { t.mute };
     let head = fold(t, &format!("{} {first}", p.name), open, color).key(p.key.clone()).on_press(move |s: &mut Ui| s.chat.toggle(&k));
     let mut e = col().w_full().gap(4.0).child(head);
-    if open {
+    if open && !p.diff.is_empty() {
+        e = e.child(super::diff::view(t, &p.diff));
+    }
+    if open && (p.diff.is_empty() || p.failed) {
         let whole = if p.what.lines().count() > 1 { format!("{}\n\n{}", p.what, p.detail) } else { p.detail.clone() };
         if !whole.trim().is_empty() {
             e = e.child(col().w_full().px(12.0).py(10.0).radius(8.0).fill(t.code).child(text(whole).font(CODE).color(t.sub).wrap().selectable(true)));

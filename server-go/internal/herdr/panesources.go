@@ -64,6 +64,8 @@ type PaneSourcesOptions struct {
 	ScheduledResume func(paneID string) *ScheduledResume
 	// ScheduledSend returns the user's scheduled send for a pane (nil for none).
 	ScheduledSend func(paneID string) *ScheduledSend
+	// SendQueue is the pane's waiting messages (nil for none).
+	SendQueue func(paneID string) *jsonx.Object
 	// PermissionMode reports a pane's permission tier ("ask" | "bypass"), "" for none.
 	PermissionMode func(paneID string, p *jsonx.Object) string
 	// RemoteGrokSession finds a remote Grok Build pane's session (nil for none).
@@ -213,6 +215,7 @@ func NewPaneSources(o PaneSourcesOptions) *PaneSources {
 		ScheduledResume:   o.ScheduledResume,
 		PermissionMode:    o.PermissionMode,
 		ScheduledSend:     o.ScheduledSend,
+		SendQueue:         o.SendQueue,
 	}
 	return s
 }

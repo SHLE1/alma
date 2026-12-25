@@ -13,10 +13,13 @@ dev = ["rune/tooling", "rune/png", "rune/embedded-fonts", "rune/cpu-boot"]
 rune = { git = "https://github.com/anomalyco/rune", rev = "fe9b5cfd5409a32d66958d3ecad4645197ae2c75", default-features = false, features = [
     "accessibility",
     "desktop-shell",
+    "gif",
+    "jpeg",
     "macos-standard-menus",
     "metal-backend",
     "native-file-dialog",
     "partial-damage",
+    "png",
     "retained-paint",
     "svg",
     "terminal-grid",
@@ -25,9 +28,11 @@ rune = { git = "https://github.com/anomalyco/rune", rev = "fe9b5cfd5409a32d66958
     "text-selection",
     "uber-shaders",
     "virtual-list",
+    "webp",
     "x11",
 ] }
 rune-kit-core = { git = "https://github.com/anomalyco/rune", rev = "fe9b5cfd5409a32d66958d3ecad4645197ae2c75", default-features = false, features = ["markdown"] }
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 

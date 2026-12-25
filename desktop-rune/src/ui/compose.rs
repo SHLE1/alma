@@ -11,6 +11,16 @@ impl Ui {
         if self.place == Place::New {
             return self.launch(text, tx);
         }
+        // No pane to send to yet: what is written stays.
+        if self.starting.is_some() && self.current().is_none() {
+            return;
+        }
+        if self.save_edit(&text) {
+            return;
+        }
+        if self.waits() {
+            return self.enqueue(text);
+        }
         let (Some(l), pane) = (self.link.clone(), self.sel.clone()) else { return };
         self.draft().clear();
         self.suggestion.clear();
@@ -59,6 +69,10 @@ impl Ui {
         });
         if self.fresh.agent != "pi" {
             body["permission_mode"] = self.fresh.mode.wire().into();
+        }
+        let args = self.fresh.picks.get(&self.fresh.agent).map(|p| self.models.args(p)).unwrap_or_default();
+        if !args.is_empty() {
+            body["args"] = args.into();
         }
         if let Some(w) = self.workspace(&self.fresh.workspace).filter(|w| !w.folder.is_empty()) {
             body["cwd"] = w.folder.clone().into();
@@ -112,6 +126,7 @@ impl Ui {
         let words = self.drafts.remove(&self.sel);
         self.drafts.extend(words.map(|d| (pane.clone(), d)));
         self.chat.pane.clone_from(&pane);
+        self.chat.asked = self.fresh.picks.get(self.agent()).cloned().unwrap_or_default();
         self.sel = pane;
         if self.place == Place::Chat {
             self.watching = self.link.as_ref().map(|l| l.watch_chat(&self.sel));
@@ -140,6 +155,7 @@ impl Ui {
     /// Esc to the agent, as its own terminal takes it.
     pub fn stop(&mut self) {
         self.key("esc");
+        self.stopped();
     }
 
     pub(super) fn key(&self, key: &str) {

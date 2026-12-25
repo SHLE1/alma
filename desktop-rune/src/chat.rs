@@ -7,7 +7,10 @@
 
 use std::collections::{HashMap, HashSet};
 
-use crate::model::{Item, Kind, Page, Queued, Tool};
+use serde_json::Value;
+
+use crate::agents::Pick;
+use crate::model::{Item, Kind, Page, Queued, Todo, Tool, read};
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub enum Load {
@@ -45,10 +48,16 @@ pub struct Chat {
     pub start: i64,
     pub end: i64,
     pub queued: Vec<Queued>,
+    pub todos: Vec<Todo>,
     pub sent: Vec<Sent>,
     /// A reply being written, by its own id: the transcript has it later, and
     /// then its item takes the row over.
     live: Option<(String, String)>,
+    /// What its last reply came from, and what was asked for since.
+    pub on: Pick,
+    pub asked: Pick,
+    /// How many tokens the agent holds.
+    pub context: u64,
     /// Row identity of user items this window sent, by item id.
     keys: HashMap<String, String>,
     sends: u64,
@@ -68,7 +77,7 @@ pub struct Row {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Body {
-    User { text: String, images: usize },
+    User { text: String, images: Vec<String> },
     Text { text: String, streaming: bool },
     Note(String),
     /// Work between two messages, folded to one line.
@@ -81,6 +90,8 @@ pub struct Step {
     pub name: String,
     pub what: String,
     pub detail: String,
+    /// What an edit took out and put in, as a diff's lines.
+    pub diff: Vec<String>,
     pub failed: bool,
 }
 
@@ -142,7 +153,7 @@ impl Chat {
     pub fn send(&mut self, text: &str, now: f64) -> String {
         self.sends += 1;
         let key = format!("sent-{}", self.sends);
-        let after = self.items.iter().rev().find(|i| i.kind == Kind::User).map(|i| i.id.clone());
+        let after = self.items.iter().rev().find(|i| i.said()).map(|i| i.id.clone());
         self.sent.push(Sent { key: key.clone(), text: text.to_owned(), at: now, after });
         self.settle();
         key
@@ -151,6 +162,15 @@ impl Chat {
     pub fn unsend(&mut self, key: &str) {
         self.sent.retain(|s| s.key != key);
         self.settle();
+    }
+
+    pub fn set_on(&mut self, v: &Value) {
+        let on: Pick = read(v.clone()).unwrap_or_default();
+        if on != self.on {
+            self.on = on;
+            self.asked = Pick::default();
+        }
+        self.context = v.get("contextTokens").and_then(Value::as_u64).unwrap_or_default();
     }
 
     /// A message that never reached the agent.
@@ -166,7 +186,7 @@ impl Chat {
 
     /// The turn that runs, when one does: from the message that began it.
     pub fn turn(&self) -> Turn {
-        let last = self.items.iter().rposition(|i| i.kind == Kind::User && i.command != "output");
+        let last = self.items.iter().rposition(Item::said);
         let since = self.sent.last().map(|s| s.at).or_else(|| self.items.get(last?)?.at());
         let done = &self.items[last.map_or(0, |n| n + 1)..];
         Turn {
@@ -188,6 +208,13 @@ impl Chat {
         self.rev += 1;
     }
 
+    pub fn pictures(&self) -> impl Iterator<Item = &str> {
+        self.rows.iter().flat_map(|r| match &r.body {
+            Body::User { images, .. } => images.as_slice(),
+            _ => &[],
+        }).map(String::as_str)
+    }
+
     /// The agent's last words, when the turn ended with them.
     pub fn last_reply(&self) -> &str {
         match self.items.iter().rev().find(|i| matches!(i.kind, Kind::User | Kind::Assistant)) {
@@ -201,7 +228,7 @@ impl Chat {
         let (items, keys, queued) = (&self.items, &mut self.keys, &self.queued);
         self.sent.retain(|s| {
             let from = s.after.as_ref().and_then(|a| items.iter().position(|i| i.id == *a)).map_or(0, |n| n + 1);
-            let own = items[from..].iter().find(|i| i.kind == Kind::User && !keys.contains_key(&i.id) && same(&i.text, &s.text));
+            let own = items[from..].iter().find(|i| i.said() && !keys.contains_key(&i.id) && same(&i.text, &s.text));
             if let Some(i) = own {
                 keys.insert(i.id.clone(), s.key.clone());
                 return false;
@@ -236,8 +263,7 @@ impl Chat {
                     out.push(Row {
                         key,
                         body: match i.kind {
-                            Kind::User if i.command == "output" => Body::Note(text),
-                            Kind::User => Body::User { text, images: i.images.len() },
+                            _ if i.said() => Body::User { text, images: i.images.iter().filter_map(|v| v.get("url")?.as_str().map(str::to_owned)).collect() },
                             Kind::Assistant => Body::Text { text, streaming: i.streaming },
                             _ => Body::Note(text),
                         },
@@ -249,7 +275,7 @@ impl Chat {
         if let Some((id, text)) = self.live.as_ref().filter(|(_, t)| !t.trim().is_empty()) {
             out.push(Row { key: format!("live-{id}"), body: Body::Text { text: text.trim().to_owned(), streaming: true } });
         }
-        out.extend(self.sent.iter().map(|s| Row { key: s.key.clone(), body: Body::User { text: s.text.trim().to_owned(), images: 0 } }));
+        out.extend(self.sent.iter().map(|s| Row { key: s.key.clone(), body: Body::User { text: s.text.trim().to_owned(), images: vec![] } }));
         out
     }
 }
@@ -315,7 +341,7 @@ fn fold(work: &mut Vec<&Item>) -> Option<Row> {
         .iter()
         .map(|i| {
             if i.kind == Kind::Thinking {
-                return Step { key: i.id.clone(), name: "思考".into(), what: i.text.trim().to_owned(), detail: String::new(), failed: false };
+                return Step { key: i.id.clone(), name: "思考".into(), what: i.text.trim().to_owned(), detail: String::new(), diff: vec![], failed: false };
             }
             let t = &i.tool;
             let what = t.input.get("command").and_then(|c| c.as_str()).map_or_else(|| t.summary.clone(), str::to_owned);
@@ -324,11 +350,43 @@ fn fold(work: &mut Vec<&Item>) -> Option<Row> {
                 name: t.name.clone(),
                 what: if what.is_empty() { file(t).to_owned() } else { what },
                 detail: clip(&t.output(), 60),
+                diff: edited(t),
                 failed: t.is_error,
             }
         })
         .collect();
     Some(Row { key, body: Body::Work { line: parts.join("，"), running: items.iter().any(|i| i.kind == Kind::Tool && !i.tool.done), steps } })
+}
+
+/// The lines an edit changed, with what it kept around them.
+fn edited(t: &Tool) -> Vec<String> {
+    let said = |v: &Value, keys: &[&str]| keys.iter().find_map(|k| v.get(*k)?.as_str()).unwrap_or_default().to_owned();
+    let mut out = Vec::new();
+    let mut change = |old: &str, new: &str| {
+        let (a, b): (Vec<&str>, Vec<&str>) = (old.lines().collect(), new.lines().collect());
+        let head = a.iter().zip(&b).take_while(|(x, y)| x == y).count();
+        let tail = a[head..].iter().rev().zip(b[head..].iter().rev()).take_while(|(x, y)| x == y).count();
+        out.extend(a[head.saturating_sub(3)..head].iter().map(|l| format!(" {l}")));
+        out.extend(a[head..a.len() - tail].iter().map(|l| format!("-{l}")));
+        out.extend(b[head..b.len() - tail].iter().map(|l| format!("+{l}")));
+        out.extend(a[a.len() - tail..].iter().take(3).map(|l| format!(" {l}")));
+    };
+    if did(t) != Did::Edit {
+        return out;
+    }
+    let whole = Value::Object(t.input.clone());
+    let each = match t.input.get("edits").and_then(Value::as_array) {
+        Some(e) => e.iter().collect(),
+        None => vec![&whole],
+    };
+    for e in each {
+        change(&said(e, &["old_string", "oldText", "old_str"]), &said(e, &["new_string", "newText", "new_str", "content"]));
+    }
+    if out.is_empty() {
+        // Codex hands over the patch itself.
+        out = said(&whole, &["patch", "input"]).lines().filter(|l| !l.starts_with("*** ")).map(str::to_owned).collect();
+    }
+    out
 }
 
 /// The first `n` lines, each no longer than a screen shows.
@@ -374,6 +432,16 @@ mod tests {
         assert!(c.sent.is_empty());
         c.replace(page(vec![user("u1", "继续"), says("a1", "好"), user("u2", "继续"), says("a2", "在做")], 0, 20));
         assert_eq!(keys(&c), ["u1", "a1", &k, "a2"], "and keeps it through a reload");
+    }
+
+    #[test]
+    fn a_command_sent_is_a_message_of_mine() {
+        let mut c = Chat::new("p");
+        c.replace(page(vec![says("a1", "好")], 0, 10));
+        let k = c.send("/deploy", 0.0);
+        c.upsert(vec![Item { kind: Kind::Notice, command: "input".into(), ..user("n1", "/deploy") }, says("a2", "好了")], 12);
+        assert_eq!(keys(&c), ["a1", &k, "a2"]);
+        assert!(matches!(&c.rows[1].body, Body::User { text, .. } if text == "/deploy"));
     }
 
     #[test]
@@ -435,6 +503,15 @@ mod tests {
         assert_eq!(keys(&c), ["a1", "a2", "a3", "a4"]);
         c.replace(page(vec![says("b1", "1")], 500, 600));
         assert_eq!(keys(&c), ["b1"], "a page that doesn't join replaces all");
+    }
+
+    #[test]
+    fn an_edit_shows_the_lines_it_changed() {
+        let of = |input| edited(&read(json!({"name": "Edit", "input": input})).unwrap());
+        assert_eq!(of(json!({"old_string": "a\nb\nc", "new_string": "a\nB\nB2\nc"})), [" a", "-b", "+B", "+B2", " c"]);
+        assert_eq!(of(json!({"content": "x\ny"})), ["+x", "+y"]);
+        assert_eq!(of(json!({"edits": [{"oldText": "a", "newText": "b"}, {"oldText": "c", "newText": ""}]})), ["-a", "+b", "-c"]);
+        assert_eq!(of(json!({"input": "*** Begin Patch\n@@\n-a\n+b\n*** End Patch"})), ["@@", "-a", "+b"]);
     }
 
     #[test]

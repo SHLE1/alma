@@ -53,7 +53,7 @@ fn start(name: &str, f: impl FnOnce() + Send + 'static) {
 #[derive(Clone)]
 pub struct Link {
     port: u16,
-    ui: AppHandle<Ui>,
+    pub ui: AppHandle<Ui>,
     /// What is typed at terminals, sent in the order it was typed.
     typed: Queue<(String, Input)>,
 }
@@ -185,9 +185,21 @@ impl Link {
         let mut end = page.end;
         let change = |f: Box<dyn FnOnce(&mut crate::chat::Chat) + Send>| {
             let p = pane.to_owned();
-            self.ui.update_if(move |s, _| s.chat_of(&p).map(f).is_some());
+            self.ui.update_if(move |s, _| {
+                let mine = s.chat_of(&p).map(f).is_some();
+                if mine {
+                    s.load_pictures();
+                }
+                mine
+            });
         };
-        change(Box::new(move |c| c.replace(page)));
+        let on = v.get("settings").cloned().unwrap_or_default();
+        let todos = read_list(v.get("todos"));
+        change(Box::new(move |c| {
+            c.replace(page);
+            c.todos = todos;
+            c.set_on(&on);
+        }));
         let fail = |e: io::Error| Failed { code: "unreachable".into(), message: e.to_string() };
         // The server ticks every few seconds; a minute and a half of nothing is a dead socket.
         let mut ws = Socket::open(self.port, &format!("/ws/herdr/chat?pane={}&from={end}", enc(pane)), Some(Duration::from_secs(90))).map_err(fail)?;
@@ -211,6 +223,14 @@ impl Link {
                     let of = |k: &str| v.get(k).and_then(Value::as_str).unwrap_or_default().to_owned();
                     let (id, text) = (of("id"), of("text"));
                     change(Box::new(move |c| c.set_live(id, text)));
+                }
+                Some("todos") => {
+                    let t = read_list(v.get("todos"));
+                    change(Box::new(move |c| c.todos = t));
+                }
+                Some("settings") => {
+                    let on = v.get("settings").cloned().unwrap_or_default();
+                    change(Box::new(move |c| c.set_on(&on)));
                 }
                 Some("queued") => {
                     let q = read_list(v.get("queued"));
@@ -270,11 +290,11 @@ impl Link {
     /// pastes it once it is.
     pub fn prompt(&self, pane: &str, text: &str, then: impl FnOnce(&mut Ui, Result<(), Failed>, &mut Tx) + Send + 'static) {
         let (pane, text) = (pane.to_owned(), text.to_owned());
-        self.run(move |port| send_prompt(port, &pane, &text), then);
+        self.run(move |port| prompt(port, &pane, &text), then);
     }
 }
 
-fn send_prompt(port: u16, pane: &str, text: &str) -> Result<(), Failed> {
+pub fn prompt(port: u16, pane: &str, text: &str) -> Result<(), Failed> {
     let rpc = |method: &str, params: Value| net::post(port, "/api/herdr/rpc", &json!({"method": method, "params": params}));
     for _ in 0..30 {
         let Err(e) = rpc("agent.prompt", json!({"target": pane, "text": text})) else { return Ok(()) };

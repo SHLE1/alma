@@ -7,6 +7,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use rune::{FileDialogOptions, GridRow, Key, KeyEvent, TextEdit, Tx};
 use serde_json::{Value, json};
 
+use crate::agents::{Models, Pick};
 use crate::ansi;
 use crate::chat::{Chat, Load, Turn};
 use crate::link::{self, Link, Watch};
@@ -14,14 +15,20 @@ use crate::model::{AgentStatus, Archived, Changes, Child, Pane, Prompt, Snapshot
 use crate::net::{Failed, enc};
 use crate::theme::TERM;
 
+mod complete;
 mod compose;
 mod files;
 mod git;
 mod keys;
+mod health;
+mod models;
+mod pictures;
+mod queue;
 mod session;
 
 pub use git::*;
 pub use keys::Input;
+pub use pictures::SIDE;
 
 pub const TERM_SIZE: f32 = 13.0;
 pub const TERM_LINE: f32 = 18.0;
@@ -47,6 +54,7 @@ pub enum Place {
 pub enum Menu {
     Add,
     Mode,
+    Model,
     Agent,
     Project,
     Handoff,
@@ -58,6 +66,8 @@ pub enum Menu {
     /// Where a new session works, and what its worktree starts from.
     Apart,
     From,
+    /// When to send what is written.
+    Later,
     /// A session's own, under its header button.
     Session,
 }
@@ -146,6 +156,8 @@ pub struct Fresh {
     pub agent: String,
     pub workspace: String,
     pub mode: Permission,
+    /// The model chosen for each agent.
+    pub picks: HashMap<String, Pick>,
     pub busy: bool,
     /// A worktree of its own, once picked, and what it starts from.
     /// Each with the project it was picked for.
@@ -169,6 +181,9 @@ pub struct Ui {
     pub pins: Vec<String>,
     pub archived: Vec<Archived>,
     pub installed: Vec<String>,
+    /// What the agent on screen can be on, and whose this is: agent, folder.
+    pub models: Models,
+    models_of: (String, String),
 
     pub place: Place,
     pub sel: String,
@@ -183,12 +198,22 @@ pub struct Ui {
     pub git: Git,
 
     pub drafts: HashMap<String, TextEdit>,
+    /// Waiting messages open in the composer, by session.
+    pub edits: HashMap<String, queue::Edit>,
+    pub complete: complete::Complete,
+    /// A time being typed, to send at.
+    pub later: TextEdit,
+    pub all_waiting: bool,
     pub search: Option<TextEdit>,
     pub fresh: Fresh,
     pub starting: Option<Starting>,
+    pictures: pictures::Pictures,
     pub menu: Option<Menu>,
     pub show_working: bool,
     pub show_done: bool,
+    pub show_todos: bool,
+    /// The chat is scrolled away from its end.
+    pub away: bool,
     pub hide_side: bool,
     pub error: String,
     /// The moment scenes are drawn at; the clock otherwise.
@@ -363,6 +388,7 @@ impl Ui {
                 if !s.installed.contains(&s.fresh.agent) {
                     s.fresh.agent = ["claude", "codex", "pi"].iter().map(|a| (*a).to_owned()).find(|a| s.installed.contains(a)).unwrap_or_default();
                 }
+                s.load_models();
             }
         });
         l.get("/api/herdr/pins".into(), |s, r, _| {
@@ -468,6 +494,7 @@ impl Ui {
             self.fresh.workspace = self.snap.workspaces.first().map(|w| w.workspace_id.clone()).unwrap_or_default();
         }
         self.settled();
+        self.load_models();
         let after = self.pane(&self.sel).map(|p| (p.agent_status, p.blocked_kind.clone()));
         if self.starting.is_some() {
             return true;
@@ -584,6 +611,7 @@ impl Ui {
         self.menu = None;
         self.error.clear();
         self.loading_older = false;
+        self.away = false;
         self.starting = None;
         self.term = Term::default();
     }
@@ -612,6 +640,7 @@ impl Ui {
         } else {
             self.show_chat(tx);
         }
+        self.load_models();
         self.ask_pending();
         self.load_children();
         self.load_git();
@@ -691,6 +720,7 @@ impl Ui {
         if to == Place::New {
             tx.focus_when_shown("composer", false);
         }
+        self.load_models();
     }
 
     pub fn older(&mut self) {
