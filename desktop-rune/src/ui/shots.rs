@@ -4,7 +4,7 @@
 use rune::{ClipboardContent, Image};
 
 use super::*;
-use crate::{net, shots};
+use crate::{net, notes, shots};
 
 pub struct Shot {
     pub key: u64,
@@ -19,8 +19,8 @@ impl Shot {
     }
 }
 
-/// The words and pictures of one composer.
-pub type Written = (TextEdit, Vec<Shot>);
+/// The words and pictures of one composer, and what they point at.
+pub type Written = (TextEdit, Vec<Shot>, Vec<notes::Note>);
 
 impl Ui {
     pub fn shots(&self) -> &[Shot] {
@@ -90,13 +90,14 @@ impl Ui {
     pub fn message(&self) -> Option<String> {
         let words = self.drafts.get(self.draft_key()).map_or("", |d| d.text.as_str());
         let paths: Option<Vec<&str>> = self.shots().iter().map(|x| x.path.as_deref()).collect();
-        Some(shots::join(paths?, words)).filter(|m| !m.is_empty())
+        Some(shots::join(paths?, &notes::join(words, self.notes()))).filter(|m| !m.is_empty())
     }
 
     /// The composer is empty again: its message is on its way.
     pub(super) fn sent(&mut self) {
         let key = self.draft_key().to_owned();
         self.draft().clear();
+        self.notes.remove(&key);
         for x in self.shots.remove(&key).unwrap_or_default() {
             if let (Some(p), Some(i)) = (x.path, x.pic) {
                 self.keep_picture(shots::url(&p), i);
@@ -105,17 +106,19 @@ impl Ui {
     }
 
     pub(super) fn take_written(&mut self, key: &str) -> Written {
-        (self.drafts.remove(key).unwrap_or_default(), self.shots.remove(key).unwrap_or_default())
+        (self.drafts.remove(key).unwrap_or_default(), self.shots.remove(key).unwrap_or_default(), self.notes.remove(key).unwrap_or_default())
     }
 
     pub(super) fn put_written(&mut self, key: String, w: Written) {
         self.drafts.insert(key.clone(), w.0);
-        self.shots.insert(key, w.1);
+        self.shots.insert(key.clone(), w.1);
+        self.notes.insert(key, w.2);
     }
 
     /// A message as it was sent, in a composer again.
     pub(super) fn write(&mut self, key: &str, text: &str) {
         let (paths, words) = shots::split(text);
+        let (words, notes) = notes::split(words);
         let mut all = Vec::new();
         for p in paths {
             self.shot_keys += 1;
@@ -134,13 +137,13 @@ impl Ui {
             }
             all.push(Shot { key: k, path: Some(p), pic });
         }
-        self.put_written(key.to_owned(), (TextEdit::new(words), all));
+        self.put_written(key.to_owned(), (TextEdit::new(words), all, notes));
     }
 
     /// Words that were not sent go back to where they were written, unless
     /// new ones were typed there meanwhile.
     pub(super) fn give_back(&mut self, to: &str, text: &str) {
-        let blank = self.drafts.get(to).is_none_or(|d| d.text.trim().is_empty()) && self.shots.get(to).is_none_or(Vec::is_empty);
+        let blank = self.drafts.get(to).is_none_or(|d| d.text.trim().is_empty()) && self.shots.get(to).is_none_or(Vec::is_empty) && self.notes.get(to).is_none_or(Vec::is_empty);
         if blank {
             self.write(to, text);
         }

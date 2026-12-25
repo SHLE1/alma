@@ -20,6 +20,29 @@ pub fn join<'a>(paths: impl IntoIterator<Item = &'a str>, words: &str) -> String
     out.join("\n")
 }
 
+/// A message without the tags Claude Code writes around one that was pasted
+/// in, as alma-core gives it any that is not a command:
+/// `<pasted_content id="1a2b">`, and the same id again at its end.
+pub fn unpasted(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find('<') {
+        let tag = &rest[at..];
+        let own = tag.strip_prefix("</").or_else(|| tag.strip_prefix('<')).and_then(|t| t.strip_prefix("pasted_content id=\""));
+        let after = own.and_then(|t| t.split_once("\">")).filter(|(id, _)| id.bytes().all(|b| b.is_ascii_alphanumeric()));
+        out.push_str(&rest[..at]);
+        rest = after.map_or_else(
+            || {
+                out.push('<');
+                &tag[1..]
+            },
+            |(_, r)| r,
+        );
+    }
+    out.push_str(rest);
+    out.trim().to_owned()
+}
+
 /// The pictures a message starts with, and its words.
 pub fn split(text: &str) -> (Vec<String>, &str) {
     let mut paths = Vec::new();
@@ -58,16 +81,25 @@ pub fn url(path: &str) -> String {
 }
 
 /// A message on one line of a list.
-pub fn line(text: &str) -> &str {
-    match split(text) {
-        (_, words) if !words.is_empty() => words.lines().next().unwrap_or_default(),
-        _ => "图片",
+pub fn line(text: &str) -> String {
+    let (paths, words) = split(text);
+    match crate::notes::split(words) {
+        (words, _) if !words.is_empty() => words.lines().next().unwrap_or_default().to_owned(),
+        (_, notes) if !notes.is_empty() => notes[0].line(),
+        _ if !paths.is_empty() => "图片".to_owned(),
+        _ => String::new(),
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_pasted_message_is_what_was_written() {
+        assert_eq!(unpasted("\n\n<pasted_content id=\"4888\">\na < b\n\n<quote>\nx\n</quote>\n</pasted_content id=\"4888\">\n"), "a < b\n\n<quote>\nx\n</quote>");
+        assert_eq!(unpasted("看 <pasted_content> 和 <b>"), "看 <pasted_content> 和 <b>");
+    }
 
     #[test]
     fn a_message_comes_apart_as_it_was_put_together() {

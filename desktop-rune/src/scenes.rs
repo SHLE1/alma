@@ -18,6 +18,7 @@ pub const ALL: &[(&str, fn(&mut Ui))] = &[
     ("chat", chat),
     ("busy", busy),
     ("work-open", work_open),
+    ("question", question),
     ("terminal", terminal),
     ("suggestion", suggestion),
     ("permission", permission),
@@ -146,6 +147,27 @@ fn chat(s: &mut Ui) {
         "options": [{"number": "1", "label": "Yes"}, {"number": "2", "label": "Yes, and don't ask again for go test commands"}, {"number": "3", "label": "No"}],
         "context": {"title": "Bash command", "command": "go test ./internal/relay -run Reconnect"},
     }));
+}
+
+/// A question of the agent's, and what is being written.
+fn question(s: &mut Ui) {
+    open(
+        s,
+        "1",
+        json!([
+            {"id": "u", "kind": "user", "text": crate::notes::join("这两处一起改", &noted())},
+            {"id": "a", "kind": "assistant", "text": "可以。先定一下数据放在哪里。"},
+            {"id": "t", "kind": "tool", "tool": {"name": "AskUserQuestion", "summary": "数据存在哪里？", "input": {"questions": [{"question": "数据存在哪里？", "options": [{"label": "SQLite", "description": "一个文件，不用另起服务"}, {"label": "Postgres", "description": "要另起服务，多台机器能共用"}]}]}}},
+        ]),
+    );
+    s.prompt = read(json!({"question": "数据存在哪里？", "options": [{"number": "1", "label": "SQLite"}, {"number": "2", "label": "Postgres"}, {"number": "3", "label": "Type something else"}], "context": {"raw": "Ask · 存储"}}));
+    s.notes.insert("1".into(), noted());
+}
+
+fn noted() -> Vec<crate::notes::Note> {
+    let quote = crate::notes::Note { text: "现在连上后会清零，系统唤醒时也会立刻重试一次。".into(), ..Default::default() };
+    let on = crate::notes::Note { file: "internal/relay/backoff.go".into(), lines: "12-18".into(), text: "+b.wait = b.min".into(), words: "这里要加锁".into() };
+    vec![quote, on]
 }
 
 fn busy(s: &mut Ui) {
