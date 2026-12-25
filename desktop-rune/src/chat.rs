@@ -97,6 +97,8 @@ pub struct Step {
     /// What an edit took out and put in, as a diff's lines.
     pub diff: Vec<String>,
     pub failed: bool,
+    /// The call that sent a subagent out.
+    pub agent: String,
 }
 
 impl Chat {
@@ -373,7 +375,7 @@ fn fold(work: &mut Vec<&Item>) -> Option<Row> {
         .iter()
         .map(|i| {
             if i.kind == Kind::Thinking {
-                return Step { key: i.id.clone(), name: "思考".into(), what: i.text.trim().to_owned(), detail: String::new(), diff: vec![], failed: false };
+                return Step { key: i.id.clone(), name: "思考".into(), what: i.text.trim().to_owned(), detail: String::new(), diff: vec![], failed: false, agent: String::new() };
             }
             let t = &i.tool;
             let what = t.input.get("command").and_then(|c| c.as_str()).map_or_else(|| t.summary.clone(), str::to_owned);
@@ -384,6 +386,7 @@ fn fold(work: &mut Vec<&Item>) -> Option<Row> {
                 detail: clip(&t.output(), 60),
                 diff: edited(t),
                 failed: t.is_error,
+                agent: if did(t) == Did::Agent { t.id.clone() } else { String::new() },
             }
         })
         .collect();

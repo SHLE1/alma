@@ -19,6 +19,7 @@ mod acts;
 mod complete;
 mod compose;
 mod files;
+mod helper;
 mod keys;
 mod health;
 mod models;
@@ -29,6 +30,7 @@ mod session;
 pub use acts::{Acts, Found, Rewind};
 #[cfg(feature = "dev")]
 pub use acts::{Lost, Rename};
+pub use helper::Helper;
 pub use keys::Input;
 pub use pictures::SIDE;
 
@@ -126,6 +128,7 @@ pub enum Panel {
     Changes { of: Option<Changes>, open: Option<(String, Diff)> },
     Files { dirs: HashMap<String, Vec<Node>>, open: BTreeSet<String>, file: Option<(String, Option<FileText>)> },
     Children,
+    Helper(Helper),
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]

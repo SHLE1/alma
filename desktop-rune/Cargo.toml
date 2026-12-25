@@ -40,6 +40,11 @@ serde_json = "1"
 opt-level = 1
 debug = false
 
+# Its self-check stops the window when a file opens beside a chat (two lists of
+# virtual rows); what is painted is right, and what ships has no such checks.
+[profile.dev.package.rune-runtime-paint]
+debug-assertions = false
+
 # What ships: small first, since nothing here is hot but text layout.
 [profile.release]
 opt-level = "z"

@@ -27,6 +27,7 @@ pub fn view(s: &Ui, p: &Panel, t: &'static Theme) -> El {
             };
             (420.0, of.as_ref().map(|c| c.branch.clone()).filter(|b| !b.is_empty()).unwrap_or_else(|| "改动".into()), sum, body)
         }
+        Panel::Helper(h) => (460.0, h.name.clone(), None, super::talk::aside(s, &h.chat, t)),
         Panel::Files { file: Some((path, txt)), .. } => {
             let lines = txt.as_ref().map_or(0, |x| x.lines.len());
             let body = col().key("file").w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec::default()).child(
