@@ -87,7 +87,11 @@ pub fn aside(s: &Ui, c: &Chat, t: &'static Theme) -> El {
     // Laid out whole: a second list of virtual rows beside the chat's trips a
     // check in Rune's painter. The server sends 200 entries at most.
     let rows = c.rows.iter().enumerate().map(|(i, r)| {
-        let over = i.checked_sub(1).map_or(0.0, |n| space(&c.rows[n].body, &r.body));
+        let over = i.checked_sub(1).map_or(0.0, |n| match (&c.rows[n].body, &r.body) {
+            // No buttons here to stand in it.
+            (Body::User { .. }, _) | (_, Body::User { .. }) => 32.0,
+            (a, b) => space(a, b),
+        });
         col().key(r.key.clone()).w_full().px(8.0).pt(over).child(line(s, t, r, true))
     });
     area.scroll(ScrollSpec::stick_bottom()).children(rows)

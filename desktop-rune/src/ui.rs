@@ -27,10 +27,10 @@ mod pictures;
 mod queue;
 mod session;
 
+pub use helper::Helper;
 pub use acts::{Acts, Found, Rewind};
 #[cfg(feature = "dev")]
 pub use acts::{Lost, Rename};
-pub use helper::Helper;
 pub use keys::Input;
 pub use pictures::SIDE;
 
