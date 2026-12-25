@@ -94,16 +94,19 @@ pub enum Menu {
 pub enum Permission {
     #[default]
     Ask,
+    /// It edits the project's files, and asks for the rest.
+    Edits,
     Auto,
     Bypass,
 }
 
 impl Permission {
-    pub const ALL: [Permission; 3] = [Permission::Ask, Permission::Auto, Permission::Bypass];
+    pub const ALL: [Permission; 4] = [Permission::Ask, Permission::Edits, Permission::Auto, Permission::Bypass];
 
     pub fn name(self) -> &'static str {
         match self {
             Permission::Ask => "每次确认",
+            Permission::Edits => "允许编辑",
             Permission::Auto => "自动",
             Permission::Bypass => "完全访问",
         }
@@ -112,6 +115,7 @@ impl Permission {
     pub fn wire(self) -> &'static str {
         match self {
             Permission::Ask => "ask",
+            Permission::Edits => "edits",
             Permission::Auto => "auto",
             Permission::Bypass => "bypass",
         }
@@ -119,6 +123,7 @@ impl Permission {
 
     pub fn of(p: &Pane) -> Permission {
         match p.permission_mode.as_str() {
+            "edits" => Permission::Edits,
             "auto" => Permission::Auto,
             "bypass" => Permission::Bypass,
             "" if matches!(p.kind(), "pi" | "omp") => Permission::Bypass,
@@ -126,10 +131,10 @@ impl Permission {
         }
     }
 
-    /// Whether `agent` has this mode: only Claude and Codex decide by
-    /// themselves what needs asking.
+    /// Whether `agent` has this mode: only Claude and Codex tell
+    /// some of what they do apart.
     pub fn fits(self, agent: &str) -> bool {
-        self != Permission::Auto || matches!(agent, "claude" | "codex")
+        !matches!(self, Permission::Edits | Permission::Auto) || matches!(agent, "claude" | "codex")
     }
 }
 

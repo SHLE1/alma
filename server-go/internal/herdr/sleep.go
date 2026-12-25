@@ -231,7 +231,7 @@ func (s *HerdrSleep) PermissionMode(paneID string) string {
 func (s *HerdrSleep) SetPermissionMode(paneID, mode string) (bool, error) {
 	mode = ParseObservedPermissionMode(mode)
 	if mode == "" {
-		return false, rpcErr("bad_request", "mode must be ask, auto or bypass")
+		return false, rpcErr("bad_request", "mode must be ask, edits, auto or bypass")
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -248,7 +248,7 @@ func (s *HerdrSleep) SetPermissionMode(paneID, mode string) (bool, error) {
 		return false, rpcErr("unsupported_agent", agent+" does not support per-pane permission modes")
 	}
 	if ParsePermissionModeFor(agent, mode) == "" {
-		return false, rpcErr("unsupported_agent", agent+" has no auto mode")
+		return false, rpcErr("unsupported_agent", agent+" has no "+mode+" mode")
 	}
 	next := ApplyPermissionMode(agent, strsOf(p.Val("args")), mode)
 	p.Set("args", strs(next))
