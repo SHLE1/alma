@@ -1,15 +1,17 @@
 package herdr
 
 import (
+	"context"
 	"slices"
 	"testing"
 
+	"github.com/yetone/alma/server-go/internal/nodebridge"
 	"github.com/yetone/alma/server-go/internal/router"
 	"github.com/yetone/alma/server-go/internal/routetest"
 )
 
 func TestLiveReplyGathersItsLines(t *testing.T) {
-	s := &Service{}
+	s := &Service{RPC: func(context.Context, string, any, bool) (*nodebridge.Answer, bool, error) { return nil, false, nil }}
 	reg := router.New("")
 	s.Register(reg)
 	post := func(body string) { routetest.Obj(t, reg, "POST", "/api/herdr/live", body, 200) }

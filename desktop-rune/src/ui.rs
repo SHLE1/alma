@@ -16,16 +16,21 @@ use crate::net::{Failed, enc};
 use crate::theme::TERM;
 
 mod acts;
+mod complete;
 mod compose;
 mod files;
 mod keys;
+mod health;
 mod models;
+mod pictures;
+mod queue;
 mod session;
 
 pub use acts::{Acts, Found, Rewind};
 #[cfg(feature = "dev")]
 pub use acts::{Lost, Rename};
 pub use keys::Input;
+pub use pictures::SIDE;
 
 pub const TERM_SIZE: f32 = 13.0;
 pub const TERM_LINE: f32 = 18.0;
@@ -57,6 +62,8 @@ pub enum Menu {
     Handoff,
     /// A session's in the sidebar, where it was right-clicked.
     Card,
+    /// When to send what is written.
+    Later,
     /// A session's own, under its header button.
     Session,
 }
@@ -181,12 +188,22 @@ pub struct Ui {
     pub panel: Option<Panel>,
 
     pub drafts: HashMap<String, TextEdit>,
+    /// Waiting messages open in the composer, by session.
+    pub edits: HashMap<String, queue::Edit>,
+    pub complete: complete::Complete,
+    /// A time being typed, to send at.
+    pub later: TextEdit,
+    pub all_waiting: bool,
     pub search: Option<TextEdit>,
     pub fresh: Fresh,
     pub starting: Option<Starting>,
+    pictures: pictures::Pictures,
     pub menu: Option<Menu>,
     pub show_working: bool,
     pub show_done: bool,
+    pub show_todos: bool,
+    /// The chat is scrolled away from its end.
+    pub away: bool,
     pub hide_side: bool,
     pub error: String,
     pub acts: Acts,
@@ -583,6 +600,7 @@ impl Ui {
         self.error.clear();
         self.acts.leave();
         self.loading_older = false;
+        self.away = false;
         self.starting = None;
         self.term = Term::default();
     }

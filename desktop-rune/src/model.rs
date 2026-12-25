@@ -108,6 +108,69 @@ pub struct Pane {
     pub parent_pane_id: String,
     pub blocked_kind: String,
     pub permission_mode: String,
+    pub usage_limit: Option<Limit>,
+    pub disconnected: Option<Gone>,
+    pub scheduled_resume: Option<Resume>,
+    pub send_queue: Waiting,
+    pub scheduled_send: Later,
+}
+
+/// The account's allowance is used up.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Limit {
+    pub message: String,
+    pub reset_text: String,
+    pub reset_at: f64,
+}
+
+/// The agent quit and left its shell.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Gone {
+    pub agent: String,
+}
+
+/// When the server has the agent go on.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Resume {
+    pub send_at: f64,
+    pub reason: String,
+}
+
+/// One entry of the agent's own list of what to do.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Todo {
+    pub content: String,
+    pub status: String,
+    pub active_form: String,
+}
+
+/// Messages waiting for the agent to be done.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Waiting {
+    pub items: Vec<Held>,
+    /// None goes until the agent has worked again: it was stopped.
+    pub held: bool,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Held {
+    pub id: String,
+    pub text: String,
+    pub editing: bool,
+}
+
+/// The message waiting for a time; none when its text is empty.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Later {
+    pub text: String,
+    pub at: f64,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
@@ -183,6 +246,11 @@ pub struct Item {
 }
 
 impl Item {
+    /// Something the person sent. A command is a notice to the server.
+    pub fn said(&self) -> bool {
+        self.kind == Kind::User && self.command != "output" || self.command == "input"
+    }
+
     /// `time` in milliseconds since the epoch.
     pub fn at(&self) -> Option<f64> {
         let n = |r: std::ops::Range<usize>| self.time.get(r)?.parse::<i64>().ok();
