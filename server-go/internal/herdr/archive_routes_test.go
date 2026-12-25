@@ -362,6 +362,13 @@ func TestArchiveChatPreviewRoutes(t *testing.T) {
 		t.Fatalf("expected 1 earlier item before offset %d, got %s", cut, js(p1Page))
 	}
 
+	// Its words are found too, where archived chats are asked for.
+	wantJSON(t, routetest.Obj(t, reg, "GET", "/api/herdr/search?q=token+expiry", "", 200), `{"hits":[]}`)
+	hits := asAnyList(routetest.Obj(t, reg, "GET", "/api/herdr/search?archived=1&q=token+expiry", "", 200).Val("hits"))
+	if len(hits) != 1 || objOf(hits[0]).Val("archived") != claudeID || objOf(hits[0]).Val("snippet") != "Review conclusion: token expiry check looks solid." {
+		t.Fatalf("archived hits = %s", js(hits))
+	}
+
 	// Pi archived chat (stored by absolute session file path).
 	piID := jsonx.ToString(piEntry.Val("id"))
 	piGot := routetest.Obj(t, reg, "GET", "/api/herdr/archive/chat?id="+url.QueryEscape(piID), "", 200)

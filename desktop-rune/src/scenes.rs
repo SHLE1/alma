@@ -12,7 +12,7 @@ use crate::link::archived;
 use crate::model::{Page, Snapshot, read, read_list};
 use crate::theme::TERM;
 use crate::ui::prefs::{Command, Page as Tab};
-use crate::ui::{Diff, FileText, Menu, Node, Online, Panel, Permission, Place, TERM_LINE, TERM_SIZE, Ui};
+use crate::ui::{Lost, Rename, Rewind, Diff, FileText, Menu, Node, Online, Panel, Permission, Place, TERM_LINE, TERM_SIZE, Ui};
 
 pub const ALL: &[(&str, fn(&mut Ui))] = &[
     ("chat", chat),
@@ -52,6 +52,9 @@ pub const ALL: &[(&str, fn(&mut Ui))] = &[
         s.set.page = Tab::Archive;
         s.set.sure = "y".into();
     }),
+    ("finding", finding),
+    ("renaming", renaming),
+    ("rewinding", rewinding),
     ("empty", |s| s.online = Online::On),
     ("loading", |s| {
         chat(s);
@@ -344,4 +347,21 @@ fn settings_worktrees(s: &mut Ui) {
             {"path": "/home/u/alma/worktrees/alma/calm-lynx", "branch": "fix/reconnect"},
         ]))),
     )]);
+}
+
+fn finding(s: &mut Ui) {
+    chat(s);
+    s.search = Some(TextEdit::new("迁移"));
+    s.acts.hits.live = vec![("4".into(), "…升级之后要重新跑一次迁移，不然旧表里没有新列…".into())];
+    s.acts.hits.archived = vec![("y".into(), "…日志迁移到新目录之后再压缩…".into())];
+}
+
+fn renaming(s: &mut Ui) {
+    suggestion(s);
+    s.acts.rename = Some(Rename { pane: "3".into(), side: false, text: TextEdit::new("统一错误提示") });
+}
+
+fn rewinding(s: &mut Ui) {
+    suggestion(s);
+    s.acts.rewind = Some(Rewind { message: "u".into(), code: Some(Lost { files: 3, add: 53, del: 18 }), busy: false });
 }

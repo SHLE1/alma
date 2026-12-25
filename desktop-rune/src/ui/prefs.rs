@@ -323,8 +323,8 @@ impl Ui {
             (Command::Files, Some(_)) => self.toggle_files(),
             (Command::Changes, Some(_)) => self.toggle_changes(),
             (Command::Shell, Some(_)) => self.new_shell(),
-            (Command::Pin, Some(false)) => self.pin(),
-            (Command::Archive, Some(false)) => self.archive(tx),
+            (Command::Pin, Some(false)) => self.pin(&self.sel.clone()),
+            (Command::Archive, Some(false)) => self.archive(&self.sel.clone(), tx),
             _ => {}
         }
     }
