@@ -7,7 +7,10 @@
 
 use std::collections::{HashMap, HashSet};
 
-use crate::model::{Item, Kind, Page, Queued, Tool};
+use serde_json::Value;
+
+use crate::agents::Pick;
+use crate::model::{Item, Kind, Page, Queued, Tool, read};
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub enum Load {
@@ -25,8 +28,16 @@ pub struct Sent {
     /// The row's identity, which the agent's own item takes over.
     pub key: String,
     pub text: String,
+    pub at: f64,
     /// The last user item there was when it was sent: its own comes later.
     after: Option<String>,
+}
+
+/// What an agent is on, and since when.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Turn {
+    pub since: f64,
+    pub thinking: bool,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -38,6 +49,14 @@ pub struct Chat {
     pub end: i64,
     pub queued: Vec<Queued>,
     pub sent: Vec<Sent>,
+    /// A reply being written, by its own id: the transcript has it later, and
+    /// then its item takes the row over.
+    live: Option<(String, String)>,
+    /// What its last reply came from, and what was asked for since.
+    pub on: Pick,
+    pub asked: Pick,
+    /// How many tokens the agent holds.
+    pub context: u64,
     /// Row identity of user items this window sent, by item id.
     keys: HashMap<String, String>,
     sends: u64,
@@ -139,11 +158,11 @@ impl Chat {
     }
 
     /// A message leaves the composer. Its row's key, to take it back with.
-    pub fn send(&mut self, text: &str) -> String {
+    pub fn send(&mut self, text: &str, now: f64) -> String {
         self.sends += 1;
         let key = format!("sent-{}", self.sends);
         let after = self.items.iter().rev().find(|i| i.kind == Kind::User).map(|i| i.id.clone());
-        self.sent.push(Sent { key: key.clone(), text: text.to_owned(), after });
+        self.sent.push(Sent { key: key.clone(), text: text.to_owned(), at: now, after });
         self.settle();
         key
     }
@@ -163,8 +182,45 @@ impl Chat {
         if let Some(at) = self.items.iter().position(|i| i.id == id) {
             self.items.truncate(at);
             self.sent.clear();
+            self.live = None;
             self.left = std::mem::take(&mut self.session);
             self.settle();
+        }
+    }
+
+    /// Rewound, and nothing said since: a new session has no chat to read yet.
+    pub fn rewound(&self) -> bool {
+        !self.left.is_empty()
+    }
+
+    pub fn set_on(&mut self, v: &Value) {
+        let on: Pick = read(v.clone()).unwrap_or_default();
+        if on != self.on {
+            self.on = on;
+            self.asked = Pick::default();
+        }
+        self.context = v.get("contextTokens").and_then(Value::as_u64).unwrap_or_default();
+    }
+
+    /// A message that never reached the agent.
+    pub fn take_back(&mut self, text: &str) {
+        self.sent.retain(|s| !same(&s.text, text));
+        self.settle();
+    }
+
+    pub fn set_live(&mut self, id: String, text: String) {
+        self.live = Some((id, text));
+        self.settle();
+    }
+
+    /// The turn that runs, when one does: from the message that began it.
+    pub fn turn(&self) -> Turn {
+        let last = self.items.iter().rposition(|i| i.kind == Kind::User && i.command != "output");
+        let since = self.sent.last().map(|s| s.at).or_else(|| self.items.get(last?)?.at());
+        let done = &self.items[last.map_or(0, |n| n + 1)..];
+        Turn {
+            since: since.unwrap_or_default(),
+            thinking: !self.sent.is_empty() || (self.live.is_none() && done.last().is_none_or(|i| i.kind == Kind::Thinking)),
         }
     }
 
@@ -201,6 +257,14 @@ impl Chat {
             }
             !queued.iter().any(|q| same(&q.text, &s.text))
         });
+        if let Some((id, text)) = &self.live {
+            let key = format!("live-{id}");
+            let own = items.iter().rev().find(|i| i.kind == Kind::Assistant && i.text.trim().starts_with(text.trim()));
+            if let Some(i) = own {
+                keys.entry(i.id.clone()).or_insert(key);
+                self.live = None;
+            }
+        }
         self.rows = self.lay();
         self.rev += 1;
     }
@@ -210,7 +274,8 @@ impl Chat {
         let mut work: Vec<&Item> = Vec::new();
         for i in &self.items {
             match i.kind {
-                Kind::Thinking => {}
+                Kind::Thinking if i.text.trim().is_empty() => {}
+                Kind::Thinking => work.push(i),
                 Kind::Tool => work.push(i),
                 _ if i.text.trim().is_empty() && i.images.is_empty() => {}
                 _ => {
@@ -230,6 +295,9 @@ impl Chat {
             }
         }
         out.extend(fold(&mut work));
+        if let Some((id, text)) = self.live.as_ref().filter(|(_, t)| !t.trim().is_empty()) {
+            out.push(Row { key: format!("live-{id}"), body: Body::Text { text: text.trim().to_owned(), streaming: true } });
+        }
         out.extend(self.sent.iter().map(|s| Row { key: s.key.clone(), body: Body::User { text: s.text.trim().to_owned(), images: 0 } }));
         out
     }
@@ -271,14 +339,14 @@ fn fold(work: &mut Vec<&Item>) -> Option<Row> {
     let mut parts = Vec::new();
     // In the order they first happened.
     let mut kinds: Vec<Did> = Vec::new();
-    for i in &items {
+    for i in items.iter().filter(|i| i.kind == Kind::Tool) {
         let d = did(&i.tool);
         if !kinds.contains(&d) {
             kinds.push(d);
         }
     }
     for d in kinds {
-        let of: Vec<&Tool> = items.iter().map(|i| &i.tool).filter(|t| did(t) == d).collect();
+        let of: Vec<&Tool> = items.iter().filter(|i| i.kind == Kind::Tool).map(|i| &i.tool).filter(|t| did(t) == d).collect();
         let files = of.iter().map(|t| file(t)).collect::<HashSet<_>>().len();
         parts.push(match d {
             Did::Read => format!("读了 {files} 个文件"),
@@ -289,9 +357,15 @@ fn fold(work: &mut Vec<&Item>) -> Option<Row> {
             Did::Other => format!("用了 {} 次工具", of.len()),
         });
     }
+    if parts.is_empty() {
+        parts.push("思考".into());
+    }
     let steps = items
         .iter()
         .map(|i| {
+            if i.kind == Kind::Thinking {
+                return Step { key: i.id.clone(), name: "思考".into(), what: i.text.trim().to_owned(), detail: String::new(), failed: false };
+            }
             let t = &i.tool;
             let what = t.input.get("command").and_then(|c| c.as_str()).map_or_else(|| t.summary.clone(), str::to_owned);
             Step {
@@ -303,7 +377,7 @@ fn fold(work: &mut Vec<&Item>) -> Option<Row> {
             }
         })
         .collect();
-    Some(Row { key, body: Body::Work { line: parts.join("，"), running: items.iter().any(|i| !i.tool.done), steps } })
+    Some(Row { key, body: Body::Work { line: parts.join("，"), running: items.iter().any(|i| i.kind == Kind::Tool && !i.tool.done), steps } })
 }
 
 /// The first `n` lines, each no longer than a screen shows.
@@ -342,7 +416,7 @@ mod tests {
     fn a_sent_message_keeps_its_row_when_the_agent_records_it() {
         let mut c = Chat::new("p");
         c.replace(page(vec![user("u1", "继续"), says("a1", "好")], 0, 10));
-        let k = c.send("继续");
+        let k = c.send("继续", 0.0);
         assert_eq!(keys(&c), ["u1", "a1", &k], "an older message with the same words is not it");
         c.upsert(vec![user("u2", "继续\n")], 12);
         assert_eq!(keys(&c), ["u1", "a1", &k]);
@@ -355,7 +429,7 @@ mod tests {
     fn a_stale_page_does_not_drop_a_message_just_sent() {
         let mut c = Chat::new("p");
         c.replace(page(vec![says("a1", "好")], 0, 10));
-        let k = c.send("跑一下测试");
+        let k = c.send("跑一下测试", 0.0);
         c.replace(page(vec![says("a1", "好")], 0, 10));
         assert_eq!(keys(&c), ["a1", &k]);
         c.set_queued(vec![Queued { id: "q".into(), text: "跑一下测试".into() }]);
@@ -367,7 +441,7 @@ mod tests {
         let mut c = Chat::new("p");
         let of = |s: &str, items| Page { session: s.into(), ..page(items, 0, 10) };
         c.replace(of("old", vec![user("u1", "一"), says("a1", "好")]));
-        let k = c.send("二");
+        let k = c.send("二", 0.0);
         assert_eq!(c.item_of(&k), None, "nothing to rewind to until the agent has it");
         c.upsert(vec![user("u2", "二"), says("a2", "好")], 20);
         assert_eq!(c.item_of(&k).unwrap().id, "u2");
@@ -382,10 +456,37 @@ mod tests {
     }
 
     #[test]
+    fn a_reply_being_written_becomes_its_item_in_place() {
+        let mut c = Chat::new("p");
+        c.replace(page(vec![user("u1", "hi")], 0, 1));
+        assert!(c.turn().thinking);
+        c.set_live("m1".into(), "你好\n".into());
+        c.set_live("m1".into(), "你好\n世界\n".into());
+        assert_eq!(keys(&c), ["u1", "live-m1"]);
+        assert!(!c.turn().thinking);
+        c.upsert(vec![says("a1", "你好\n世界\n完")], 2);
+        assert_eq!(keys(&c), ["u1", "live-m1"]);
+        c.set_live("m1".into(), "你好\n世界\n完".into());
+        assert_eq!(keys(&c), ["u1", "live-m1"], "a late line of a reply that is in shows nothing");
+        assert_eq!(c.rows[1].body, Body::Text { text: "你好\n世界\n完".into(), streaming: false });
+    }
+
+    #[test]
+    fn a_turn_runs_from_its_message() {
+        let mut c = Chat::new("p");
+        let mut u = user("u1", "hi");
+        u.time = "2026-12-25T07:14:51.705Z".into();
+        c.replace(page(vec![u, tool("t", "Read", "/a", false)], 0, 1));
+        assert_eq!(c.turn(), Turn { since: 1_798_182_891_705.0, thinking: false });
+        c.send("再来", 5.0);
+        assert_eq!(c.turn(), Turn { since: 5.0, thinking: true });
+    }
+
+    #[test]
     fn two_equal_messages_are_two_rows() {
         let mut c = Chat::new("p");
         c.replace(page(vec![], 0, 0));
-        let (a, b) = (c.send("ok"), c.send("ok"));
+        let (a, b) = (c.send("ok", 0.0), c.send("ok", 0.0));
         c.upsert(vec![user("u1", "ok")], 1);
         assert_eq!(keys(&c), [&a, &b]);
         c.upsert(vec![user("u2", "ok")], 2);

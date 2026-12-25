@@ -37,6 +37,8 @@ impl Ui {
             s.load_archive();
             if let Some(p) = pane {
                 s.open(&p, tx);
+                // The list may not know yet that an agent runs in it.
+                s.show_chat(tx);
             }
         });
     }

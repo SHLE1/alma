@@ -2,11 +2,11 @@
 
 use std::borrow::Cow;
 
-use rune::{El, GrowthSpec, ScrollSpec, Tx, col, icon, row, text};
+use rune::{Cycle, El, GrowthSpec, ScrollSpec, Tx, col, el, icon, row, text};
 use rune_kit_core::{Markdown, MarkdownStyle};
 
 use super::{button, message};
-use crate::chat::{Body, Load, Row, Step};
+use crate::chat::{Body, Load, Row, Step, Turn};
 use crate::icons;
 use crate::theme::*;
 use crate::ui::Ui;
@@ -31,7 +31,7 @@ pub fn view(s: &Ui, t: &'static Theme) -> El {
     let c = &s.chat;
     let area = col().key("chat").w_full().grow(1.0).min_h(0.0);
     match &c.load {
-        Load::Failed(_) if c.rows.is_empty() => {
+        Load::Failed(_) if c.rows.is_empty() && !c.rewound() => {
             return area.center().gap(12.0).child(text("没有可显示的对话").font(BODY).color(t.mute)).child(button(t, "to-term", "打开终端", false).on_press(|s: &mut Ui, tx: &mut Tx| s.show_term(tx)));
         }
         Load::Slow if c.rows.is_empty() => return area.pt(20.0).px(24.0).center_y().child(bones(t)),
@@ -56,7 +56,26 @@ pub fn view(s: &Ui, t: &'static Theme) -> El {
             },
         )
         .virtual_rows_version((&c.pane, c.rev, message::version(s)));
-    area.pt(20.0).pb(18.0).scroll(ScrollSpec::stick_bottom()).child(list)
+    let turn = s.turn().map(|n| row().key("turn").w_full().px(24.0).pt(20.0).justify_center().child(col().grow(1.0).shrink().max_w(WIDTH).child(busy(t, n, s.now()))));
+    area.pt(20.0).pb(18.0).scroll(ScrollSpec::stick_bottom()).child(list).children(turn)
+}
+
+/// That the agent is at it, and for how long.
+fn busy(t: &'static Theme, n: Turn, now: f64) -> El {
+    const BEAT: Cycle = Cycle { period: 1.2, phase: 0.0, stops: &[(0.0, 0.3), (0.3, 1.0), (0.6, 0.3), (1.0, 0.3)], still: 0.7, fps: 8.0 };
+    let dot = |i: u8| el().size(4.0, 4.0).radius(2.0).fill(t.mute).cycle(Cycle { phase: f32::from(i) / 6.0, ..BEAT });
+    let secs = if n.since > 0.0 { ((now - n.since) / 1000.0).max(0.0) as u64 } else { 0 };
+    let took = match (secs / 60, secs % 60) {
+        (0, 0) => String::new(),
+        (0, s) => format!(" {s} 秒"),
+        (m, s) => format!(" {m} 分 {s} 秒"),
+    };
+    row()
+        .h(22.0)
+        .gap(10.0)
+        .center_y()
+        .child(row().gap(3.0).center_y().children((0..3).map(dot)))
+        .child(text(format!("{}{took}", if n.thinking { "思考中" } else { "工作中" })).font(BODY).color(t.mute))
 }
 
 /// A conversation's outline: a question, an answer.

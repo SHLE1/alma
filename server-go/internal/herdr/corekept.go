@@ -24,10 +24,14 @@ const (
 	KeptSpaceMark = "alma_kept"
 )
 
+// KeepSpaces has every workspace stay listed until it is closed, marked or
+// not: alma-core's are projects, there before and after their sessions.
+var KeepSpaces bool
+
 // keptEmpty is whether a workspace stays listed though no tab is in it.
 func keptEmpty(space *jsonx.Object) bool {
 	tabs, _ := val(space, "tabs").([]any)
-	return len(tabs) == 0 && objOf(val(space, KeptSpaceMark)) != nil
+	return len(tabs) == 0 && (KeepSpaces || objOf(val(space, KeptSpaceMark)) != nil)
 }
 
 // keptMachine is the machine an emptied workspace was on ("" for this

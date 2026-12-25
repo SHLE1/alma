@@ -15,7 +15,7 @@ impl Ui {
         self.draft().clear();
         self.suggestion.clear();
         self.error.clear();
-        let key = self.chat.send(&text);
+        let key = self.chat.send(&text, self.now());
         tx.scroll_to_bottom("chat");
         l.prompt(&pane.clone(), &text.clone(), move |s, r, _| {
             if r.is_ok() {
@@ -24,30 +24,45 @@ impl Ui {
             if let Some(c) = s.chat_of(&pane) {
                 c.unsend(&key);
             }
-            // The words come back, unless new ones were typed meanwhile.
-            let d = s.drafts.entry(pane).or_default();
-            if d.text.is_empty() {
-                *d = TextEdit::new(text);
-            }
+            s.give_back(&pane, text);
             s.report(r);
         });
     }
 
-    pub(super) fn launch(&mut self, text: String, _: &mut Tx) {
+    /// Starts a session. It is on screen at once, under a stand-in id until
+    /// the agent has a pane.
+    pub(super) fn launch(&mut self, text: String, tx: &mut Tx) {
         let Some(l) = self.link.clone() else { return };
         if self.fresh.busy || self.fresh.agent.is_empty() || self.fresh.workspace.is_empty() {
             return;
         }
         self.fresh.busy = true;
-        self.error.clear();
+        self.leave();
+        let id = format!("rune-{:.0}", self.now());
+        self.sel = id.clone();
+        self.chat = Chat::new(&id);
+        self.chat.load = Load::Ready;
+        self.chat.send(&text, self.now());
+        self.place = Place::Chat;
+        self.starting = Some(Starting {
+            agent: self.fresh.agent.clone(),
+            project: self.workspace(&self.fresh.workspace).map(|w| project_name(w).to_owned()).unwrap_or_default(),
+            title: text.lines().next().unwrap_or_default().to_owned(),
+        });
+        self.drafts.remove(NEW);
+        tx.focus_when_shown("composer", false);
         let mut body = json!({
-            "id": format!("rune-{:.0}", self.now()),
+            "id": id,
             "workspace_id": self.fresh.workspace,
             "agent": self.fresh.agent,
             "prompt": text,
         });
         if self.fresh.agent != "pi" {
             body["permission_mode"] = self.fresh.mode.wire().into();
+        }
+        let args = self.fresh.picks.get(&self.fresh.agent).map(|p| self.models.args(p)).unwrap_or_default();
+        if !args.is_empty() {
+            body["args"] = args.into();
         }
         if let Some(w) = self.workspace(&self.fresh.workspace).filter(|w| !w.folder.is_empty()) {
             body["cwd"] = w.folder.clone().into();
@@ -64,23 +79,65 @@ impl Ui {
                 }
                 Err(Failed { code: "timeout".into(), message: "启动超时".into() })
             },
-            |s, r, tx| {
+            move |s, r, tx| {
                 s.fresh.busy = false;
-                let v = match r {
+                let here = s.sel == id;
+                let said = |v: &Value, at: &str| v.pointer(at).and_then(Value::as_str).filter(|m| !m.is_empty()).map(str::to_owned);
+                let got = r.map_err(|e| e.message).and_then(|v| match said(&v, "/pane_id") {
+                    Some(p) => Ok((p, said(&v, "/prompt_error"))),
+                    None => Err(said(&v, "/error/message").unwrap_or_else(|| "启动失败".into())),
+                });
+                let (pane, unsent) = match got {
                     Ok(v) => v,
-                    Err(e) => return s.report::<()>(Err(e)),
-                };
-                match v.get("pane_id").and_then(Value::as_str) {
-                    Some(p) => {
-                        s.drafts.remove(NEW);
-                        if s.place == Place::New {
-                            s.open(p, tx);
+                    Err(why) => {
+                        s.give_back(NEW, text);
+                        if here {
+                            s.starting = None;
+                            s.go(Place::New, tx);
                         }
+                        s.error = why;
+                        return;
                     }
-                    None => s.error = v.get("reason").or(v.get("message")).and_then(Value::as_str).unwrap_or("启动失败").to_owned(),
+                };
+                if here {
+                    s.began(pane.clone());
+                }
+                if let Some(why) = unsent {
+                    s.unsent(&pane, text);
+                    s.error = why;
                 }
             },
         );
+    }
+
+    /// The session on screen has its pane.
+    fn began(&mut self, pane: String) {
+        let words = self.drafts.remove(&self.sel);
+        self.drafts.extend(words.map(|d| (pane.clone(), d)));
+        self.chat.pane.clone_from(&pane);
+        self.chat.asked = self.fresh.picks.get(self.agent()).cloned().unwrap_or_default();
+        self.sel = pane;
+        if self.place == Place::Chat {
+            self.watching = self.link.as_ref().map(|l| l.watch_chat(&self.sel));
+        }
+        self.settled();
+        self.ask_pending();
+    }
+
+    /// Words that were not sent go back to where they were written, unless
+    /// new ones were typed there meanwhile.
+    pub(super) fn give_back(&mut self, to: &str, text: String) {
+        let d = self.drafts.entry(to.to_owned()).or_default();
+        if d.text.is_empty() {
+            *d = TextEdit::new(text);
+        }
+    }
+
+    pub(super) fn unsent(&mut self, pane: &str, text: String) {
+        if let Some(c) = self.chat_of(pane) {
+            c.take_back(&text);
+        }
+        self.give_back(pane, text);
     }
 
     /// Esc to the agent, as its own terminal takes it.
@@ -186,7 +243,7 @@ impl Ui {
     /// each agent's own way, they start.
     pub fn use_skill(&mut self, skill: &str, tx: &mut Tx) {
         self.menu = None;
-        let agent = if self.place == Place::New { self.fresh.agent.clone() } else { self.current().map(|p| p.kind().to_owned()).unwrap_or_default() };
+        let agent = self.agent().to_owned();
         let call = match agent.as_str() {
             "codex" => format!("${skill}"),
             "pi" => format!("/skill:{skill}"),
