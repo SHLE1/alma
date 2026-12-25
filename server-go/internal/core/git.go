@@ -14,6 +14,7 @@ import (
 	"github.com/yetone/alma/server-go/internal/herdr"
 	"github.com/yetone/alma/server-go/internal/httpx"
 	"github.com/yetone/alma/server-go/internal/jsonx"
+	"github.com/yetone/alma/server-go/internal/lead"
 )
 
 // diffLimit is the longest diff sent: more than anybody reads in a panel.
@@ -40,14 +41,21 @@ func git(ctx context.Context, dir string, args ...string) ([]byte, error) {
 
 // paneFolder is the folder of the request's pane, "" once answered.
 func (c *Core) paneFolder(w http.ResponseWriter, r *http.Request) string {
-	id := r.URL.Query().Get("pane")
+	_, dir := c.pane(r.URL.Query().Get("pane"))
+	if dir == "" {
+		httpx.Error(w, r, http.StatusNotFound, "no such pane")
+	}
+	return dir
+}
+
+// pane is the pane with this id and its folder, "" for none.
+func (c *Core) pane(id string) (lead.Pane, string) {
 	for _, p := range (leadHerdr{c.rt, c.svc}).Panes() {
 		if p.ID == id && p.Cwd != "" {
-			return p.Cwd
+			return p, p.Cwd
 		}
 	}
-	httpx.Error(w, r, http.StatusNotFound, "no such pane")
-	return ""
+	return lead.Pane{}, ""
 }
 
 // base is what the changes are counted from: HEAD, or the empty tree in a

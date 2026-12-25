@@ -185,7 +185,7 @@ fn picture(s: &Ui, t: &'static Theme, url: &str) -> El {
     }
 }
 
-fn prose(t: &Theme) -> MarkdownStyle {
+pub fn prose(t: &Theme) -> MarkdownStyle {
     MarkdownStyle::neutral(t.dark)
         .text(t.fg)
         .muted(t.mute)

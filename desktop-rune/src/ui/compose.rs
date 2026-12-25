@@ -74,9 +74,7 @@ impl Ui {
         if let Some(w) = self.workspace(&self.fresh.workspace).filter(|w| !w.folder.is_empty()) {
             body["cwd"] = w.folder.clone().into();
         }
-        if self.workspace(&self.fresh.workspace).is_some_and(|w| w.is_repo() && w.worktree_setting.on) {
-            body["worktree"] = true.into();
-        }
+        self.place_in(&mut body);
         l.run(
             move |port| {
                 // The same id asks after the same launch.
@@ -132,6 +130,7 @@ impl Ui {
         }
         self.settled();
         self.ask_pending();
+        self.load_git();
     }
 
     pub(super) fn unsent(&mut self, pane: &str, text: String) {

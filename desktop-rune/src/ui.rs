@@ -20,6 +20,7 @@ mod complete;
 mod compose;
 mod files;
 mod find;
+mod git;
 mod helper;
 mod keys;
 pub mod notify;
@@ -32,6 +33,7 @@ mod session;
 mod shots;
 
 pub use find::{Find, matches};
+pub use git::*;
 pub use helper::Helper;
 pub use acts::{Acts, Found, Rewind};
 #[cfg(feature = "dev")]
@@ -68,6 +70,14 @@ pub enum Menu {
     Agent,
     Project,
     Handoff,
+    /// What there is to do in the repository, and which branch gets it.
+    Git,
+    GitWhere,
+    /// How a pull request is merged.
+    Way,
+    /// Where a new session works, and what its worktree starts from.
+    Apart,
+    From,
     /// A session's in the sidebar, where it was right-clicked.
     Card,
     /// When to send what is written.
@@ -134,6 +144,7 @@ pub enum Panel {
     Changes { of: Option<Changes>, open: Option<(String, Diff)> },
     Files { dirs: HashMap<String, Vec<Node>>, open: BTreeSet<String>, file: Option<(String, Option<FileText>)> },
     Children,
+    Pull(Option<Pull>),
     Helper(Helper),
 }
 
@@ -165,6 +176,10 @@ pub struct Fresh {
     /// The model chosen for each agent.
     pub picks: HashMap<String, Pick>,
     pub busy: bool,
+    /// A worktree of its own, once picked, and what it starts from.
+    /// Each with the project it was picked for.
+    pub apart: Option<(String, bool)>,
+    pub from: Option<(String, String)>,
 }
 
 /// A session on its way: shown before herdr lists it.
@@ -202,6 +217,7 @@ pub struct Ui {
     pub panel: Option<Panel>,
     /// Words being looked for in the conversation.
     pub find: Option<Find>,
+    pub git: Git,
 
     pub drafts: HashMap<String, TextEdit>,
     pub shots: HashMap<String, Vec<shots::Shot>>,
@@ -451,6 +467,7 @@ impl Ui {
                 }
                 true
             }
+            Some("git_step") => self.git_stepped(&v),
             Some("lead_changed") => {
                 self.load_children();
                 false
@@ -506,6 +523,7 @@ impl Ui {
             tx.focus_when_shown("composer", false);
         } else if before != after {
             self.ask_pending();
+            self.load_git();
         }
         true
     }
@@ -608,6 +626,7 @@ impl Ui {
         self.children.clear();
         self.panel = None;
         self.find = None;
+        self.git.leave();
         self.menu = None;
         self.error.clear();
         self.acts.leave();
@@ -644,6 +663,7 @@ impl Ui {
         self.load_models();
         self.ask_pending();
         self.load_children();
+        self.load_git();
     }
 
     pub fn show_chat(&mut self, tx: &mut Tx) {

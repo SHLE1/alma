@@ -12,7 +12,7 @@ use crate::link::archived;
 use crate::model::{Page, Snapshot, read, read_list};
 use crate::theme::TERM;
 use crate::ui::prefs::{Command, Page as Tab};
-use crate::ui::{Lost, Rename, Rewind, Diff, FileText, Menu, Node, Online, Panel, Permission, Place, TERM_LINE, TERM_SIZE, Ui};
+use crate::ui::{Deed, Diff, FileText, Git, Lost, Menu, Node, Online, Panel, Permission, Place, Rename, Rewind, TERM_LINE, TERM_SIZE, Ui};
 
 pub const ALL: &[(&str, fn(&mut Ui))] = &[
     ("chat", chat),
@@ -31,6 +31,13 @@ pub const ALL: &[(&str, fn(&mut Ui))] = &[
     ("later", later),
     ("lead", lead),
     ("changes", changes),
+    ("git", git),
+    ("git-where", git_where),
+    ("commit", commit),
+    ("pull", pull),
+    ("pull-held", pull_held),
+    ("worktree", worktree),
+    ("worktree-from", worktree_from),
     ("files", files),
     ("file", file),
     ("shelves", shelves),
@@ -76,7 +83,7 @@ fn base(s: &mut Ui) {
         v
     };
     s.snap = Snapshot::read(&json!({
-        "workspaces": [{"workspace_id": "a", "label": "alma", "folder": "/src/alma"}, {"workspace_id": "r", "label": "relay"}, {"workspace_id": "d", "label": "docs"}],
+        "workspaces": [{"workspace_id": "a", "label": "alma", "folder": "/src/alma", "git_repo": true}, {"workspace_id": "r", "label": "relay"}, {"workspace_id": "d", "label": "docs"}],
         "panes": [
             with(pane("1", "a", "claude", "修复断线重连", "blocked", 0.0), "blocked_kind", json!("approve")),
             pane("2", "d", "pi", "整理发布说明", "blocked", 3.0),
@@ -282,6 +289,59 @@ fn changes(s: &mut Ui) {
     ]}));
     let lines = ["@@ -10,4 +10,5 @@ func Error(", " \tif msg == \"\" {", "-\t\treturn", "+\t\tmsg = i18n.T(\"unknown\")", "+\t\tlog.Print(err)", " \t}"].map(String::from).to_vec();
     s.panel = Some(Panel::Changes { of, open: Some(("internal/ui/toast.go".into(), Diff { lines: Some(lines), truncated: false })) });
+}
+
+fn git(s: &mut Ui) {
+    suggestion(s);
+    s.git = Git::of("3", read(json!({"repo": true, "branch": "fix/errors", "base": "main", "remote": "origin", "dirty": true, "published": true, "ahead": 1, "over_base": 2})).unwrap());
+    s.menu = Some(Menu::Git);
+}
+
+fn git_where(s: &mut Ui) {
+    git(s);
+    s.git.at.branch = "main".into();
+    s.git.at.on_default = true;
+    s.git.ask = Some((Deed::CommitPush, "git"));
+    s.menu = Some(Menu::GitWhere);
+}
+
+fn commit(s: &mut Ui) {
+    changes(s);
+    let panel = s.panel.take();
+    git(s);
+    s.menu = None;
+    s.panel = panel;
+    s.git.skip.insert("assets/icon.png".into());
+}
+
+fn pull(s: &mut Ui) {
+    git(s);
+    s.menu = None;
+    s.git.at.dirty = false;
+    s.panel = Some(Panel::Pull(read(json!({"number": 128, "url": "https://github.com/o/alma/pull/128", "title": "统一错误提示", "state": "OPEN", "branch": "fix/errors", "base": "main", "add": 53, "del": 18,
+        "body": "## Summary\n\n- 错误都走 `toast.Error`\n- 删掉两个旧函数\n\n## Testing\n\n- `go test ./...`", "mergeable": "MERGEABLE", "merge_state": "CLEAN", "ways": ["squash", "merge", "rebase"],
+        "runs": [{"name": "Unit tests", "state": "success", "url": "https://x"}, {"name": "Native-runtime tests", "state": "pending", "url": "https://x"}, {"name": "Lint", "state": "success"}]}))));
+}
+
+fn pull_held(s: &mut Ui) {
+    pull(s);
+    if let Some(Panel::Pull(Some(p))) = &mut s.panel {
+        p.merge_state = "BLOCKED".into();
+        p.checks = "failure".into();
+        p.runs[1].state = "failure".into();
+    }
+}
+
+fn worktree(s: &mut Ui) {
+    base(s);
+    s.fresh.apart = Some(("a".into(), true));
+}
+
+fn worktree_from(s: &mut Ui) {
+    worktree(s);
+    s.fresh.from = Some(("a".into(), "main".into()));
+    s.git.branches = ["main", "release/0.5", "fix/errors", "dev"].map(String::from).to_vec();
+    s.menu = Some(Menu::From);
 }
 
 fn files(s: &mut Ui) {

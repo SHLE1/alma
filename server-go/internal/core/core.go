@@ -47,6 +47,7 @@ type Core struct {
 	leads  *lead.Service
 	swarms *swarm.Service
 	prefs  *prefs
+	gits   gitState
 	names  fileNames
 
 	mu    sync.Mutex
@@ -122,6 +123,7 @@ func New(o Options) *Core {
 	c.reg.Handle(http.MethodGet, "/api/health", herdr.Group, false, c.health)
 	c.registerGit()
 	c.registerPrefs()
+	c.registerGitRun()
 	c.reg.Handle(http.MethodGet, "/api/files/search", herdr.Group, false, c.fileSearch)
 	return c
 }
