@@ -1,16 +1,32 @@
 //! The sidebar: T3 Code's, its sections, order and rows.
 
-use rune::{El, ScrollSpec, Tx, col, el, icon, row, text, text_input};
+use rune::{El, PointerPress, ScrollSpec, Tx, col, el, icon, row, text, text_input};
 
 use super::{BAR, tool};
 use crate::icons;
 use crate::model::{AgentStatus, Pane};
 use crate::theme::*;
-use crate::ui::{Place, Ui, base, since};
+use crate::ui::{Found, Menu, Place, Ui, base, since};
 
 const WIDTH: f32 = 288.0;
 
 pub fn view(s: &Ui, t: &'static Theme, lead: f32) -> El {
+    let list = if s.seeking() { results(s, t) } else { sessions(s, t) };
+    col()
+        .key("side")
+        .w(WIDTH)
+        .h_full()
+        .px(8.0)
+        .pb(8.0)
+        .child(
+            row().h(BAR).w_full().center_y().justify_end().pl(lead).window_drag().child(tool(t, "hide-side", &icons::SIDE, "收起侧栏", false).on_press(|s: &mut Ui| s.hide_side = true)),
+        )
+        .child(top(s, t))
+        .child(list)
+        .child(row().w_full().pt(6.0).child(tool(t, "settings", &icons::GEAR, "设置", s.place == Place::Settings).on_press(|s: &mut Ui, tx: &mut Tx| s.go(Place::Settings, tx))))
+}
+
+fn sessions(s: &Ui, t: &'static Theme) -> El {
     let sec = s.sections();
     let mut list = col().key("sessions").w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec::default());
     list = list.children(sec.active.iter().map(|p| card(s, t, p)));
@@ -31,18 +47,65 @@ pub fn view(s: &Ui, t: &'static Theme, lead: f32) -> El {
             }));
         }
     }
-    col()
-        .key("side")
-        .w(WIDTH)
-        .h_full()
-        .px(8.0)
-        .pb(8.0)
-        .child(
-            row().h(BAR).w_full().center_y().justify_end().pl(lead).window_drag().child(tool(t, "hide-side", &icons::SIDE, "收起侧栏", false).on_press(|s: &mut Ui| s.hide_side = true)),
-        )
-        .child(top(s, t))
-        .child(list)
-        .child(row().w_full().pt(6.0).child(tool(t, "settings", &icons::GEAR, "设置", s.place == Place::Settings).on_press(|s: &mut Ui, tx: &mut Tx| s.go(Place::Settings, tx))))
+    list
+}
+
+/// What a search found, one list: a row shows words only where they, not the
+/// name, are what was found.
+fn results(s: &Ui, t: &'static Theme) -> El {
+    let found = s.found();
+    let at = s.acts.at.min(found.len().saturating_sub(1));
+    let list = col().key("found").w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec::default());
+    if found.is_empty() {
+        return list.child(row().px(10.0).py(6.0).child(text("没有结果").font(BODY).color(t.mute)));
+    }
+    list.children(found.iter().enumerate().map(|(i, f)| {
+        let (id, e, words) = match f {
+            Found::Live(p, words) => (&p.pane_id, slim(t, s.project(p), p.title(), &status(s, p).1), words),
+            Found::Archived(a, words) => (&a.id, slim(t, base(&a.cwd), &a.title, &since(s.now() - a.archived_at)), words),
+        };
+        let mut r = col().key(id.clone()).w_full().radius(6.0).child(e);
+        if !words.is_empty() {
+            r = r.child(row().w_full().pl(36.0).pr(10.0).pb(8.0).child(text(*words).font(SMALL).color(t.mute).grow(1.0).truncate()));
+        }
+        let r = if i == at { r.fill(t.row) } else { r.hover(t.hover) };
+        r.on_press(move |s: &mut Ui, tx: &mut Tx| s.open_found(i, tx))
+    }))
+}
+
+/// The field a session is renamed in, where its name stands.
+pub fn name_field(s: &Ui, t: &'static Theme, pane: &str, side: bool) -> Option<El> {
+    let r = s.acts.rename.as_ref().filter(|r| r.pane == pane && r.side == side)?;
+    Some(
+        text_input(&r.text, if side { BODY } else { STRONG })
+            .key("rename")
+            .shrink()
+            .single_line()
+            .color(t.fg)
+            .caret(t.fg, t.select)
+            .label("名称")
+            .select_all_on_focus(true)
+            .on_edit_opt(|s: &mut Ui| s.acts.rename.as_mut().map(|r| &mut r.text))
+            .on_input_key(|s: &mut Ui, k, _| match k.key {
+                rune::Key::Escape => {
+                    s.acts.rename = None;
+                    true
+                }
+                rune::Key::Enter => {
+                    s.commit_rename();
+                    true
+                }
+                _ => false,
+            })
+            .on_focus_lost(|s: &mut Ui, _| s.commit_rename()),
+    )
+}
+
+fn ask_menu(id: String) -> impl Fn(&mut Ui, PointerPress, &mut Tx) {
+    move |s, at, _| {
+        s.acts.card = (id.clone(), [at.x, at.y, 1.0, 1.0]);
+        s.menu = Some(Menu::Card);
+    }
 }
 
 fn top(s: &Ui, t: &'static Theme) -> El {
@@ -57,22 +120,8 @@ fn top(s: &Ui, t: &'static Theme) -> El {
                 .caret(t.fg, t.select)
                 .placeholder("搜索", t.mute)
                 .on_edit(|s: &mut Ui| s.search.get_or_insert_default())
-                .on_input_key(|s: &mut Ui, k, tx| match k.key {
-                    rune::Key::Escape => {
-                        s.search = None;
-                        true
-                    }
-                    rune::Key::Enter => {
-                        let found = s.sections();
-                        let first = found.active.iter().chain(&found.working).next().map(|p| p.pane_id.clone());
-                        if let Some(id) = first {
-                            s.search = None;
-                            s.open(&id, tx);
-                        }
-                        true
-                    }
-                    _ => false,
-                })
+                .on_input_change(|s: &mut Ui, _| s.searched())
+                .on_input_key(Ui::search_key)
                 .on_focus_lost(|s: &mut Ui, _| {
                     if s.search.as_ref().is_some_and(|q| q.text.is_empty()) {
                         s.search = None;
@@ -166,11 +215,14 @@ fn card(s: &Ui, t: &'static Theme, p: &Pane) -> El {
             .h(20.0)
             .gap(6.0)
             .center_y()
-            .child(text(p.title()).font(BODY).color(if quiet { t.sub } else { t.fg }).grow(1.0).truncate())
+            .child(match name_field(s, t, &p.pane_id, true) {
+                Some(field) => field.grow(1.0),
+                None => text(p.title()).font(BODY).color(if quiet { t.sub } else { t.fg }).grow(1.0).truncate(),
+            })
             .child(icon(icons::agent(p.kind()), 14.0).color(t.sub)),
     );
     let body = if on { body.fill(t.row) } else { body.hover(t.hover) };
-    col().key(p.pane_id.clone()).w_full().py(2.0).child(body.key("card").label(p.title().to_owned()).on_press(move |s: &mut Ui, tx: &mut Tx| s.open(&id, tx)))
+    col().key(p.pane_id.clone()).w_full().py(2.0).child(body.key("card").label(p.title().to_owned()).on_press(move |s: &mut Ui, tx: &mut Tx| s.open(&id, tx)).on_secondary_press(ask_menu(p.pane_id.clone())))
 }
 
 fn slim(t: &'static Theme, project: &str, title: &str, when: &str) -> El {
@@ -198,8 +250,12 @@ fn shell(s: &Ui, t: &'static Theme, p: &Pane) -> El {
         .center_y()
         .radius(6.0)
         .child(icon(&icons::TERM, 16.0).color(t.mute))
-        .child(text(p.title()).font(BODY).color(t.sub).grow(1.0).truncate())
+        .child(match name_field(s, t, &p.pane_id, true) {
+            Some(field) => field.grow(1.0),
+            None => text(p.title()).font(BODY).color(t.sub).grow(1.0).truncate(),
+        })
         .child(text(s.project(p)).font(SMALL).color(t.mute))
-        .on_press(move |s: &mut Ui, tx: &mut Tx| s.open(&id, tx));
+        .on_press(move |s: &mut Ui, tx: &mut Tx| s.open(&id, tx))
+        .on_secondary_press(ask_menu(p.pane_id.clone()));
     if s.sel == p.pane_id { e.fill(t.row) } else { e.hover(t.hover) }
 }

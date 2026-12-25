@@ -38,6 +38,7 @@ pub fn view(s: &Ui, p: &Panel, t: &'static Theme) -> El {
             p.as_ref().map(|p| git::pull_link(t, &p.url)),
             git::pull(s, t, p.as_ref()),
         ),
+        Panel::Helper(h) => (460.0, h.name.clone(), None, super::talk::aside(s, &h.chat, t)),
         Panel::Files { file: Some((path, txt)), .. } => {
             let lines = txt.as_ref().map_or(0, |x| x.lines.len());
             let body = col().key("file").w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec::default()).child(

@@ -187,6 +187,9 @@ func keptFlags(agent string, argv []string) []string {
 
 func resumeArgs(agent string, flags []string, session string) []string {
 	out := append([]string{}, flags...)
+	if session == "" {
+		return out // a new one
+	}
 	switch agent {
 	case "codex":
 		return append(out, "resume", session)

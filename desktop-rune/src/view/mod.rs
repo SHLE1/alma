@@ -3,6 +3,7 @@
 mod complete;
 mod composer;
 mod git;
+mod message;
 mod diff;
 mod model;
 mod panel;
@@ -16,6 +17,7 @@ mod term;
 use rune::{Align, Cx, El, Icon, Side, Tx, col, icon, row, text};
 
 use crate::icons;
+use crate::model::AgentStatus;
 use crate::theme::*;
 use crate::ui::{Menu, Panel, Place, Ui};
 
@@ -35,11 +37,17 @@ pub fn root(s: &Ui, cx: &mut Cx<Ui>) -> El {
         Place::Settings => settings::view(s, t, lead),
         Place::Chat | Place::Term => session(s, cx, t, lead, inset.trailing),
     };
-    all.child(body.key(match s.place {
+    if s.menu == Some(Menu::Card) {
+        let (pane, at) = &s.acts.card;
+        let m = menu(t, "card", Side::Bottom, Align::Start, 140.0).anchored_rect(*at, Side::Bottom, Align::Start, 2.0);
+        all = all.child(session_menu(s, t, m, pane, true));
+    }
+    let all = all.child(body.key(match s.place {
         Place::New => "new",
         Place::Settings => "settings",
         _ => "session",
-    }).grow(1.0).shrink().h_full().fill(t.main))
+    }).grow(1.0).shrink().h_full().fill(t.main));
+    all.children(message::rewind_dialog(s, t))
 }
 
 fn new(s: &Ui, t: &'static Theme, lead: f32) -> El {
@@ -65,7 +73,7 @@ fn session(s: &Ui, cx: &mut Cx<Ui>, t: &'static Theme, lead: f32, trail: f32) ->
     };
     let mut main = col().grow(1.0).shrink().h_full().child(header(s, t, lead, trail, shell)).child(body);
     if s.menu == Some(Menu::Session) {
-        main = main.child(session_menu(s, t, shell));
+        main = main.child(session_menu(s, t, menu(t, "session-menu", Side::Bottom, Align::End, 140.0), &s.sel, false));
     }
     let mut both = row().child(main.children(git::menus(s, t)));
     if let Some(p) = &s.panel {
@@ -84,7 +92,10 @@ fn header(s: &Ui, t: &'static Theme, lead: f32, trail: f32, shell: bool) -> El {
     bar = bar
         .children(side_button(s, t))
         .child(text(project).font(BODY).color(t.mute))
-        .child(text(title).font(STRONG).color(t.fg).grow(1.0).truncate());
+        .child(match side::name_field(s, t, &s.sel, false) {
+            Some(field) => field.grow(1.0).no_window_drag(),
+            None => text(title).font(STRONG).color(t.fg).grow(1.0).truncate(),
+        });
     if !s.threads().is_empty() {
         let on = matches!(s.panel, Some(Panel::Children));
         bar = bar.child(tool(t, "children", &icons::BRANCH, "子任务", on).on_press(|s: &mut Ui| {
@@ -114,14 +125,23 @@ fn header(s: &Ui, t: &'static Theme, lead: f32, trail: f32, shell: bool) -> El {
     bar.child(tool(t, "session-menu", &icons::DOTS, "更多", s.menu == Some(Menu::Session)).on_press(|s: &mut Ui| toggle_menu(s, Menu::Session)))
 }
 
-fn session_menu(s: &Ui, t: &'static Theme, shell: bool) -> El {
-    let mut m = menu(t, "session-menu", Side::Bottom, Align::End, 140.0);
-    if shell {
-        return m.child(item(t, "close", &icons::CLOSE, "关闭", false).on_press(|s: &mut Ui, tx: &mut Tx| s.close_shell(tx)));
+/// What can be done to a session: in the header, or on its row (`side`).
+fn session_menu(s: &Ui, t: &'static Theme, m: El, pane: &str, side: bool) -> El {
+    let Some(p) = s.pane(pane) else { return m };
+    let id = || pane.to_owned();
+    let of = id();
+    let m = m.child(item(t, "rename", &icons::PENCIL, "重命名", false).on_press(move |s: &mut Ui, tx: &mut Tx| s.start_rename(&of, side, tx)));
+    let of = id();
+    if p.kind().is_empty() {
+        return m.child(item(t, "close", &icons::CLOSE, "关闭", false).on_press(move |s: &mut Ui, tx: &mut Tx| s.close_shell(&of, tx)));
     }
-    let pinned = s.current().is_some_and(|p| s.pinned(p));
-    m = m.child(item(t, "pin", &icons::PIN, if pinned { "取消置顶" } else { "置顶" }, false).on_press(Ui::pin));
-    m.child(item(t, "archive", &icons::DONE, "已处理", false).on_press(|s: &mut Ui, tx: &mut Tx| s.archive(tx)))
+    let mut m = m.child(item(t, "pin", &icons::PIN, if s.pinned(p) { "取消置顶" } else { "置顶" }, false).on_press(move |s: &mut Ui| s.pin(&of)));
+    if p.cuts() && p.agent_status != AgentStatus::Working {
+        let of = id();
+        m = m.child(item(t, "fork", &icons::FORK, "分叉", false).on_press(move |s: &mut Ui| s.fork(&of, None)));
+    }
+    let of = id();
+    m.child(item(t, "archive", &icons::DONE, "已处理", false).on_press(move |s: &mut Ui, tx: &mut Tx| s.archive(&of, tx)))
 }
 
 /// Shown where the sidebar would have it, when the sidebar is away.
