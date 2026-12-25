@@ -1,10 +1,12 @@
 //! The window, drawn from `Ui`.
 
 mod composer;
+mod diff;
 mod model;
 mod panel;
 mod settings;
 mod side;
+mod status;
 mod talk;
 mod term;
 

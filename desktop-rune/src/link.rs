@@ -185,11 +185,19 @@ impl Link {
         let mut end = page.end;
         let change = |f: Box<dyn FnOnce(&mut crate::chat::Chat) + Send>| {
             let p = pane.to_owned();
-            self.ui.update_if(move |s, _| s.chat_of(&p).map(f).is_some());
+            self.ui.update_if(move |s, _| {
+                let mine = s.chat_of(&p).map(f).is_some();
+                if mine {
+                    s.load_pictures();
+                }
+                mine
+            });
         };
         let on = v.get("settings").cloned().unwrap_or_default();
+        let todos = read_list(v.get("todos"));
         change(Box::new(move |c| {
             c.replace(page);
+            c.todos = todos;
             c.set_on(&on);
         }));
         let fail = |e: io::Error| Failed { code: "unreachable".into(), message: e.to_string() };
@@ -215,6 +223,10 @@ impl Link {
                     let of = |k: &str| v.get(k).and_then(Value::as_str).unwrap_or_default().to_owned();
                     let (id, text) = (of("id"), of("text"));
                     change(Box::new(move |c| c.set_live(id, text)));
+                }
+                Some("todos") => {
+                    let t = read_list(v.get("todos"));
+                    change(Box::new(move |c| c.todos = t));
                 }
                 Some("settings") => {
                     let on = v.get("settings").cloned().unwrap_or_default();
