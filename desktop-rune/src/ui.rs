@@ -18,6 +18,7 @@ use crate::theme::TERM;
 mod complete;
 mod compose;
 mod files;
+mod helper;
 mod keys;
 mod health;
 mod models;
@@ -26,6 +27,7 @@ mod queue;
 mod session;
 mod shots;
 
+pub use helper::Helper;
 pub use keys::Input;
 pub use pictures::SIDE;
 pub use shots::Shot;
@@ -122,6 +124,7 @@ pub enum Panel {
     Changes { of: Option<Changes>, open: Option<(String, Diff)> },
     Files { dirs: HashMap<String, Vec<Node>>, open: BTreeSet<String>, file: Option<(String, Option<FileText>)> },
     Children,
+    Helper(Helper),
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
