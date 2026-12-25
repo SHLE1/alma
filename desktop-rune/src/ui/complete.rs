@@ -143,6 +143,8 @@ impl Ui {
             Key::Tab if !m.shift => self.take_suggestion(tx),
             Key::Escape => self.leave_edit(tx),
             Key::Up if m.alt => self.edit_last(tx),
+            Key::Up if !(m.cmd || m.ctrl || m.shift) => self.recall(true),
+            Key::Down if !(m.cmd || m.ctrl || m.shift || m.alt) => self.recall(false),
             Key::Enter if m.cmd && m.shift => self.send_first(),
             _ => false,
         }

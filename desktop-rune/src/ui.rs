@@ -225,6 +225,9 @@ pub struct Ui {
     /// Waiting messages open in the composer, by session.
     pub edits: HashMap<String, queue::Edit>,
     pub complete: complete::Complete,
+    /// The sent message that was called back, counted from the latest, and its
+    /// words: once changed, it is a draft like any other.
+    recalled: Option<(usize, String)>,
     /// A time being typed, to send at.
     pub later: TextEdit,
     pub all_waiting: bool,
@@ -630,6 +633,7 @@ impl Ui {
         self.menu = None;
         self.error.clear();
         self.acts.leave();
+        self.recalled = None;
         self.loading_older = false;
         self.away = false;
         self.starting = None;

@@ -3,6 +3,35 @@
 use super::*;
 
 impl Ui {
+    /// ↑ in an empty composer brings back what was sent, ↓ goes on to newer.
+    pub(super) fn recall(&mut self, older: bool) -> bool {
+        if self.place != Place::Chat || self.editing().is_some() {
+            return false;
+        }
+        let now = self.draft().text.clone();
+        let at = self.recalled.as_ref().filter(|r| r.1 == now).map(|r| r.0);
+        let next = match (at, older) {
+            (None, true) if now.is_empty() => 0,
+            (Some(n), true) => n + 1,
+            (Some(0), false) => {
+                self.recalled = None;
+                self.draft().clear();
+                return true;
+            }
+            (Some(n), false) => n - 1,
+            _ => return false,
+        };
+        let sent = self.chat.rows.iter().rev().filter_map(|r| match &r.body {
+            crate::chat::Body::User { text, .. } if !text.is_empty() => Some(text.clone()),
+            _ => None,
+        });
+        // At the oldest it stays, rather than moving the caret away.
+        let Some(text) = sent.clone().nth(next) else { return at.is_some() };
+        *self.draft() = TextEdit::new(text.clone());
+        self.recalled = Some((next, text));
+        true
+    }
+
     pub fn send(&mut self, tx: &mut Tx) {
         let Some(text) = self.message().filter(|_| !self.draft().is_composing()) else { return };
         if self.place == Place::New {

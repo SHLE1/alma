@@ -36,6 +36,7 @@ pub fn bar(s: &Ui, t: &'static Theme) -> Option<El> {
                     .color(t.fg)
                     .caret(t.fg, t.select)
                     .placeholder("在对话中查找", t.mute)
+                    .label("在对话中查找")
                     .on_edit_opt(|s: &mut Ui| s.find.as_mut().map(|f| &mut f.text))
                     .on_input_change(|s: &mut Ui, tx| s.find_changed(tx))
                     .on_input_key(|s: &mut Ui, k, tx| match k.key {
