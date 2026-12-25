@@ -20,6 +20,16 @@ impl Ui {
         self.pictures.by.get(url)?.as_ref()
     }
 
+    pub(super) fn decode(&mut self, b: Vec<u8>) -> Option<Image> {
+        let ui = self.link.as_ref()?.ui.clone();
+        Some(self.pictures.cache.get_or_insert_with(|| ImageCache::new(Arc::new(move || ui.update(|_, _| {})))).load_scaled(b, SIDE, 2.0))
+    }
+
+    /// One already here, for the message it goes with.
+    pub(super) fn keep_picture(&mut self, url: String, i: Image) {
+        self.pictures.by.insert(url, Some(i));
+    }
+
     /// How many are ready: rows are drawn again as this grows.
     pub fn pictures_in(&self) -> usize {
         self.pictures.by.values().flatten().filter(|p| p.intrinsic_size().is_some()).count()
@@ -32,17 +42,15 @@ impl Ui {
         let Some(l) = &self.link else { return };
         for url in want {
             // The server's own, never an address an agent wrote.
-            if self.pictures.by.contains_key(&url) || !url.starts_with("/api/herdr/image/") {
+            if self.pictures.by.contains_key(&url) || !(url.starts_with("/api/herdr/image/") || url.starts_with("/api/herdr/file?")) {
                 continue;
             }
             self.pictures.by.insert(url.clone(), None);
             let path = url.clone();
             l.run(move |port| crate::net::bytes(port, &path), move |s, r, _| {
-                let (Ok(b), Some(l)) = (r, &s.link) else { return };
-                let ui = l.ui.clone();
-                let p = &mut s.pictures;
-                if let Some(slot) = p.by.get_mut(&url) {
-                    *slot = Some(p.cache.get_or_insert_with(|| ImageCache::new(Arc::new(move || ui.update(|_, _| {})))).load_scaled(b, SIDE, 2.0));
+                let pic = r.ok().filter(|_| s.pictures.by.contains_key(&url)).and_then(|b| s.decode(b));
+                if pic.is_some() {
+                    s.pictures.by.insert(url, pic);
                 }
             });
         }

@@ -1,6 +1,7 @@
 //! Messages that wait: for the agent to be done (alma-core's
 //! send_queue.go), or for a time (its sched_send.go).
 
+use super::shots::Written;
 use super::*;
 use crate::clock;
 use crate::model::{Later, Waiting};
@@ -11,7 +12,7 @@ pub struct Edit {
     /// Its id in the queue; none for the one with a time.
     pub id: Option<String>,
     /// What was being written before.
-    kept: TextEdit,
+    pub(super) kept: Written,
 }
 
 impl Ui {
@@ -45,7 +46,7 @@ impl Ui {
     }
 
     pub(super) fn enqueue(&mut self, text: String) {
-        self.draft().clear();
+        self.sent();
         self.suggestion.clear();
         self.queue_text(text);
     }
@@ -53,9 +54,8 @@ impl Ui {
     fn queue_text(&mut self, text: String) {
         let pane = self.sel.clone();
         self.queue_op("add", "", &text.clone(), move |s, ok| {
-            let d = s.drafts.entry(pane).or_default();
-            if !ok && d.text.is_empty() {
-                *d = TextEdit::new(text);
+            if !ok {
+                s.give_back(&pane, &text);
             }
         });
     }
@@ -97,14 +97,15 @@ impl Ui {
     /// Opens a waiting message in the composer; what was there comes back after.
     pub fn edit_waiting(&mut self, id: Option<&str>, text: &str, tx: &mut Tx) {
         self.leave_edit(tx);
-        let kept = std::mem::replace(self.draft(), TextEdit::new(text));
-        self.edits.insert(self.sel.clone(), Edit { id: id.map(str::to_owned), kept });
+        let pane = self.sel.clone();
+        let kept = self.take_written(&pane);
+        self.write(&pane, text);
+        self.edits.insert(pane.clone(), Edit { id: id.map(str::to_owned), kept });
         if let Some(id) = id {
-            let pane = self.sel.clone();
             // Gone to the agent meanwhile: there is nothing to edit.
             self.queue_op("edit", id, "", move |s, ok| {
                 if !ok && let Some(e) = s.edits.remove(&pane) {
-                    s.drafts.insert(pane, e.kept);
+                    s.put_written(pane, e.kept);
                 }
             });
         }
@@ -113,7 +114,7 @@ impl Ui {
 
     pub fn leave_edit(&mut self, tx: &mut Tx) -> bool {
         let Some(e) = self.edits.remove(&self.sel) else { return false };
-        *self.draft() = e.kept;
+        self.put_written(self.sel.clone(), e.kept);
         if let Some(id) = e.id {
             self.queue_op("unedit", &id, "", |_, _| {});
         }
@@ -127,7 +128,7 @@ impl Ui {
             return false;
         }
         let Some(e) = self.edits.remove(&self.sel) else { return false };
-        *self.draft() = e.kept;
+        self.put_written(self.sel.clone(), e.kept);
         match e.id {
             // Sent meanwhile after all: the new words wait on their own.
             Some(id) => {
@@ -137,7 +138,7 @@ impl Ui {
                     } else if s.sel == pane {
                         s.queue_text(new);
                     } else {
-                        s.drafts.insert(pane, TextEdit::new(new));
+                        s.write(&pane, &new);
                     }
                 });
             }
@@ -165,9 +166,8 @@ impl Ui {
         if !set.is_empty() {
             return self.schedule(set, at);
         }
-        let text = self.draft().text.trim().to_owned();
-        if !text.is_empty() {
-            self.draft().clear();
+        if let Some(text) = self.message() {
+            self.sent();
             self.schedule(text, at);
         }
     }
@@ -190,10 +190,7 @@ impl Ui {
                 }
             }
             Err(e) => {
-                let d = s.drafts.entry(pane).or_default();
-                if d.text.is_empty() {
-                    *d = TextEdit::new(text);
-                }
+                s.give_back(&pane, &text);
                 s.report::<()>(Err(e));
             }
         });

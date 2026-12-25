@@ -15,6 +15,7 @@ mod model;
 mod net;
 #[cfg(feature = "dev")]
 mod scenes;
+mod shots;
 mod theme;
 mod ui;
 mod view;

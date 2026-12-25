@@ -8,6 +8,8 @@ use std::time::Duration;
 
 use serde_json::Value;
 
+const JSON: &str = "application/json";
+
 const CONNECT: Duration = Duration::from_secs(3);
 
 /// The largest answer read: a file view or a page of chat, never more.
@@ -53,12 +55,22 @@ pub fn post(port: u16, path: &str, body: &Value) -> Result<Value, Failed> {
 }
 
 pub fn bytes(port: u16, path: &str) -> Result<Vec<u8>, Failed> {
-    let (status, bytes) = exchange(port, "GET", path, None, Duration::from_secs(30)).map_err(Failed::io)?;
+    let (status, bytes) = exchange(port, "GET", path, JSON, &[], Duration::from_secs(30)).map_err(Failed::io)?;
     if status == 200 { Ok(bytes) } else { Err(Failed { code: status.to_string(), message: String::new() }) }
 }
 
+/// Bytes for alma-core to keep.
+pub fn upload(port: u16, kind: &str, bytes: &[u8]) -> Result<Value, Failed> {
+    answer(exchange(port, "POST", "/api/herdr/upload", kind, bytes, Duration::from_secs(60)))
+}
+
 pub fn request(port: u16, method: &str, path: &str, body: Option<&Value>, wait: Duration) -> Result<Value, Failed> {
-    let (status, bytes) = exchange(port, method, path, body, wait).map_err(Failed::io)?;
+    let body = body.map(Value::to_string).unwrap_or_default();
+    answer(exchange(port, method, path, JSON, body.as_bytes(), wait))
+}
+
+fn answer(r: io::Result<(u16, Vec<u8>)>) -> Result<Value, Failed> {
+    let (status, bytes) = r.map_err(Failed::io)?;
     let v: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
     if let Some(e) = v.get("error").filter(|e| !e.is_null()) {
         let part = |k: &str| e.get(k).and_then(Value::as_str).unwrap_or_default().to_owned();
@@ -70,18 +82,17 @@ pub fn request(port: u16, method: &str, path: &str, body: Option<&Value>, wait: 
     Ok(v)
 }
 
-fn exchange(port: u16, method: &str, path: &str, body: Option<&Value>, wait: Duration) -> io::Result<(u16, Vec<u8>)> {
+fn exchange(port: u16, method: &str, path: &str, kind: &str, body: &[u8], wait: Duration) -> io::Result<(u16, Vec<u8>)> {
     let mut s = connect(port)?;
     s.set_read_timeout(Some(wait))?;
     s.set_write_timeout(Some(wait))?;
-    let body = body.map(Value::to_string).unwrap_or_default();
     // HTTP/1.0, so that the answer ends with the connection and is never chunked.
     let head = format!(
-        "{method} {path} HTTP/1.0\r\nHost: 127.0.0.1:{port}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n",
+        "{method} {path} HTTP/1.0\r\nHost: 127.0.0.1:{port}\r\nContent-Type: {kind}\r\nContent-Length: {}\r\n\r\n",
         body.len()
     );
     s.write_all(head.as_bytes())?;
-    s.write_all(body.as_bytes())?;
+    s.write_all(body)?;
     let mut r = BufReader::new(s);
     let (status, length) = read_head(&mut r)?;
     let mut out = Vec::new();

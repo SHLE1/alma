@@ -49,7 +49,11 @@ impl Ui {
         self.type_in(&format!("{} ", quoted.join(" ")));
     }
 
-    pub fn paste(&mut self, text: &str, tx: &mut Tx) {
+    pub fn paste(&mut self, c: &rune::ClipboardContent, tx: &mut Tx) {
+        if matches!(self.place, Place::Chat | Place::New) && self.paste_in(c, tx) {
+            return tx.focus_when_shown("composer", false);
+        }
+        let text = c.text();
         match self.place {
             Place::Term => self.type_in(&pasted(text)),
             Place::Chat | Place::New => {

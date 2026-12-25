@@ -24,9 +24,11 @@ mod models;
 mod pictures;
 mod queue;
 mod session;
+mod shots;
 
 pub use keys::Input;
 pub use pictures::SIDE;
+pub use shots::Shot;
 
 pub const TERM_SIZE: f32 = 13.0;
 pub const TERM_LINE: f32 = 18.0;
@@ -182,6 +184,8 @@ pub struct Ui {
     pub panel: Option<Panel>,
 
     pub drafts: HashMap<String, TextEdit>,
+    pub shots: HashMap<String, Vec<shots::Shot>>,
+    shot_keys: u64,
     /// Waiting messages open in the composer, by session.
     pub edits: HashMap<String, queue::Edit>,
     pub complete: complete::Complete,
@@ -426,7 +430,7 @@ impl Ui {
                 let of = |k: &str| v.get(k).and_then(Value::as_str).unwrap_or_default();
                 self.unsent(of("pane_id"), of("text").to_owned());
                 if of("reason") == "agent_gone" {
-                    self.give_back(NEW, of("text").to_owned());
+                    self.give_back(NEW, of("text"));
                     if self.sel == of("pane_id") {
                         self.starting = None;
                         self.go(Place::New, tx);

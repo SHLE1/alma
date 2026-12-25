@@ -75,7 +75,7 @@ fn line(t: &'static Theme, key: String, said: &str) -> El {
         .radius(12.0)
         .fill(t.code)
         .child(icon(&icons::CLOCK, 14.0).color(t.mute))
-        .child(text(said.lines().next().unwrap_or_default().to_owned()).font(BODY).color(t.sub).pl(8.0).pr(8.0).grow(1.0).shrink().truncate())
+        .child(text(crate::shots::line(said).to_owned()).font(BODY).color(t.sub).pl(8.0).pr(8.0).grow(1.0).shrink().truncate())
 }
 
 /// The one open in the composer.
