@@ -193,12 +193,12 @@ impl Ui {
                 Ok(v) => v,
                 Err(e) => return s.report::<()>(Err(plain(e))),
             };
-            let said = v.get("text").and_then(Value::as_str).unwrap_or_default();
+            let said = &crate::shots::unpasted(v.get("text").and_then(Value::as_str).unwrap_or_default());
             let d = s.drafts.entry(pane.clone()).or_default();
             if d.text.trim().is_empty() {
                 s.give_back(&pane, said);
             } else {
-                *d = TextEdit::new(format!("{}\n\n{}", crate::shots::split(said).1, d.text));
+                *d = TextEdit::new(format!("{}\n\n{}", crate::notes::split(crate::shots::split(said).1).0, d.text));
             }
             if !here {
                 return;

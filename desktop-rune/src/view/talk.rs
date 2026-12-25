@@ -2,7 +2,7 @@
 
 use std::borrow::Cow;
 
-use rune::{Align, Cycle, El, GrowthSpec, ScrollSpec, Side, SurfaceFit, Tx, col, el, icon, row, text};
+use rune::{Align, Cx, Cycle, El, GrowthSpec, ScrollSpec, Side, SurfaceFit, Tx, col, el, icon, row, text};
 use rune::text::TextHighlight;
 use rune_kit_core::markdown::Highlight;
 use rune_kit_core::{Markdown, MarkdownStyle};
@@ -11,7 +11,7 @@ use super::{button, message};
 use crate::chat::{Body, Chat, Load, Row, Step, Turn};
 use crate::icons;
 use crate::theme::*;
-use crate::ui::{SIDE, Ui, matches};
+use crate::ui::{Place, SIDE, Ui, matches};
 
 const WIDTH: f32 = 760.0;
 const SAME: f32 = 16.0;
@@ -80,6 +80,36 @@ pub fn view(s: &Ui, t: &'static Theme) -> El {
     col().w_full().grow(1.0).min_h(0.0).child(area).children(down)
 }
 
+/// Over words selected in a reply: takes them into the composer.
+pub fn quote(s: &Ui, cx: &Cx<Ui>, t: &'static Theme) -> Option<El> {
+    const SIZE: (f32, f32) = (68.0, 30.0);
+    s.selected.as_ref().filter(|_| s.place == Place::Chat)?;
+    let (at, chat) = (cx.selection_rects(), cx.layout("chat")?);
+    let [left, top, _, tall] = chat;
+    let end = top + tall;
+    let first = at.iter().find(|r| r[1] + r[3] > top && r[1] < end)?;
+    let last = at.iter().rfind(|r| r[1] < end)?;
+    let y = if first[1] - SIZE.1 - 6.0 >= top { first[1] - SIZE.1 - 6.0 } else { (last[1] + last[3] + 6.0).min(end - SIZE.1) };
+    let x = (first[0] + first[2] / 2.0 - SIZE.0 / 2.0).max(left + 8.0);
+    Some(
+        row()
+            .key("quote")
+            .keeps_text_selection()
+            .raise()
+            .absolute(x, y)
+            .size(SIZE.0, SIZE.1)
+            .gap(6.0)
+            .center()
+            .radius(8.0)
+            .fill(t.card)
+            .border(1.0, t.line)
+            .hover(t.hover)
+            .child(icon(&icons::QUOTE, 14.0).color(t.sub))
+            .child(text("引用").font(SMALL).color(t.fg))
+            .on_press(Ui::quote),
+    )
+}
+
 /// A subagent's conversation, in the side panel.
 pub fn aside(s: &Ui, c: &Chat, t: &'static Theme) -> El {
     let area = col().key(if c.rows.is_empty() { "helper-none" } else { "helper" }).w_full().grow(1.0).min_h(0.0);
@@ -135,7 +165,7 @@ fn older(t: &'static Theme) -> El {
 
 fn line(s: &Ui, t: &'static Theme, r: &Row, aside: bool) -> El {
     match &r.body {
-        Body::User { text: said, images } => {
+        Body::User { text: said, images, notes } => {
             let mut b = col().self_end().max_w(560.0).px(14.0).py(10.0).gap(6.0).radius(16.0).fill(t.fill);
             if !said.is_empty() {
                 let marks = marks(s, r, aside).into_iter().filter_map(|(at, now)| {
@@ -147,16 +177,23 @@ fn line(s: &Ui, t: &'static Theme, r: &Row, aside: bool) -> El {
             if !images.is_empty() {
                 b = b.child(row().gap(8.0).flex_wrap().children(images.iter().map(|u| picture(s, t, u))));
             }
-            b
+            b.children(notes.iter().map(|n| super::composer::noted(t, n)))
         }
-        Body::Text { text, streaming } => Markdown::new(text.as_str())
+        Body::Text { text, streaming } => {
+            let key = r.key.clone();
+            let e = Markdown::new(text.as_str())
             .streaming(*streaming)
             .streaming_motion(false)
             .selectable(true)
             .wrap_anywhere(true)
             .highlights(marks(s, r, aside).into_iter().map(|(at, now)| (at, if now { Highlight::current().key("find-now") } else { Highlight::new() })))
             .on_link_tx(|s: &mut Ui, url, tx| s.follow(url, tx))
-            .render(&prose(t)),
+            .render(&prose(t));
+            if aside {
+                return e;
+            }
+            e.on_selection_change(move |s: &mut Ui, c, _| s.select(&key, c.selection().filter(|_| !c.dragging()).map(|x| x.text()).as_deref()))
+        }
         Body::Note(note) => text(crate::chat::clip(note, 12)).font(SMALL.lh(18.0)).color(t.mute).wrap().selectable(true),
         Body::Work { line, running, steps } => work(s, t, &r.key, line, *running, steps, aside),
     }

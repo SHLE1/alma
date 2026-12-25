@@ -44,6 +44,9 @@ impl Ui {
         if self.save_edit(&text) {
             return;
         }
+        if let Some(at) = self.prompt.as_ref().and_then(Prompt::free) {
+            return self.answer_with(at, text);
+        }
         if self.waits() {
             return self.enqueue(text);
         }
@@ -84,7 +87,7 @@ impl Ui {
         self.starting = Some(Starting {
             agent: self.fresh.agent.clone(),
             project: self.workspace(&self.fresh.workspace).map(|w| project_name(w).to_owned()).unwrap_or_default(),
-            title: crate::shots::line(&text).to_owned(),
+            title: crate::shots::line(&text),
         });
         tx.focus_when_shown("composer", false);
         let mut body = json!({
@@ -198,6 +201,35 @@ impl Ui {
         }
         let many = p.many();
         self.reply(json!({"pane": self.sel, "option": at + 1, "label": label}), !many);
+    }
+
+    /// Answers in one's own words, with whatever else is ticked.
+    fn answer_with(&mut self, at: usize, text: String) {
+        let (Some(l), Some(p)) = (self.link.clone(), self.prompt.take()) else { return };
+        let (pane, many) = (self.sel.clone(), p.many());
+        self.sent();
+        self.suggestion.clear();
+        self.error.clear();
+        let body = json!({"pane": pane, "option": at + 1, "label": p.options[at].label, "text": text});
+        l.post("/api/herdr/answer", body, move |s, r, _| {
+            let ok = r.is_ok();
+            if !ok {
+                s.give_back(&pane, &text);
+            }
+            if s.sel != pane {
+                if ok && many && let Some(l) = &s.link {
+                    l.post("/api/herdr/answer", json!({"pane": pane, "submit": true}), |s, r, _| s.report(r));
+                }
+                return;
+            }
+            if ok && many {
+                return s.submit_answers();
+            }
+            if !matches!(&r, Err(e) if e.code == "prompt_changed") {
+                s.report(r);
+            }
+            s.fetch_pending(Duration::from_millis(400));
+        });
     }
 
     pub fn submit_answers(&mut self) {

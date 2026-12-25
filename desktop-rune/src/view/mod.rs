@@ -49,7 +49,7 @@ pub fn root(s: &Ui, cx: &mut Cx<Ui>) -> El {
         Place::Settings => "settings",
         _ => "session",
     }).grow(1.0).shrink().h_full().fill(t.main));
-    all.children(message::rewind_dialog(s, t)).children(message::delete_dialog(s, t))
+    all.children(talk::quote(s, cx, t)).children(message::rewind_dialog(s, t)).children(message::delete_dialog(s, t))
 }
 
 fn new(s: &Ui, t: &'static Theme, lead: f32) -> El {

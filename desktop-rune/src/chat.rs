@@ -11,6 +11,7 @@ use serde_json::Value;
 
 use crate::agents::Pick;
 use crate::model::{Item, Kind, Page, Queued, Todo, Tool, read};
+use crate::notes::{self, Note};
 use crate::shots;
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -84,7 +85,7 @@ pub struct Row {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Body {
-    User { text: String, images: Vec<String> },
+    User { text: String, images: Vec<String>, notes: Vec<Note> },
     Text { text: String, streaming: bool },
     Note(String),
     /// Work between two messages, folded to one line.
@@ -133,7 +134,7 @@ impl Chat {
         }
         self.items.extend(page.items);
         self.end = page.end;
-        self.queued = page.queued;
+        self.queued = own(page.queued);
         self.load = Load::Ready;
         self.older = self.start > 0;
         self.settle();
@@ -150,7 +151,8 @@ impl Chat {
     }
 
     pub fn upsert(&mut self, items: Vec<Item>, end: i64) {
-        for it in items {
+        for mut it in items {
+            it.unpaste();
             match self.items.iter_mut().rev().find(|i| i.id == it.id) {
                 Some(i) => *i = it,
                 None => self.items.push(it),
@@ -161,7 +163,7 @@ impl Chat {
     }
 
     pub fn set_queued(&mut self, queued: Vec<Queued>) {
-        self.queued = queued;
+        self.queued = own(queued);
         self.settle();
     }
 
@@ -256,6 +258,18 @@ impl Chat {
         }).map(String::as_str)
     }
 
+    /// What Claude Code says of an option of its question: the screen's choice
+    /// leaves it out.
+    pub fn option_detail(&self, question: &str, label: &str) -> &str {
+        let find = || {
+            let t = self.items.iter().rev().map(|i| &i.tool).find(|t| t.name == "AskUserQuestion")?;
+            let of = |v: &'_ Value, key: &str, is: &str| v.get(key).and_then(Value::as_str).is_some_and(|s| s.split_whitespace().eq(is.split_whitespace()));
+            let q = t.input.get("questions")?.as_array()?.iter().find(|q| of(q, "question", question))?;
+            q.get("options")?.as_array()?.iter().find(|o| of(o, "label", label))?.get("description")?.as_str()
+        };
+        find().unwrap_or_default()
+    }
+
     /// The agent's last words, when the turn ended with them.
     pub fn last_reply(&self) -> &str {
         match self.items.iter().rev().find(|i| matches!(i.kind, Kind::User | Kind::Assistant)) {
@@ -317,7 +331,7 @@ impl Chat {
         if let Some((id, text)) = self.live.as_ref().filter(|(_, t)| !t.trim().is_empty()) {
             out.push(Row { key: format!("live-{id}"), body: Body::Text { text: text.trim().to_owned(), streaming: true } });
         }
-        out.extend(self.sent.iter().map(|s| Row { key: s.key.clone(), body: Body::User { text: shots::split(&s.text).1.to_owned(), images: self.shots.get(&s.key).cloned().unwrap_or_default() } }));
+        out.extend(self.sent.iter().map(|s| Row { key: s.key.clone(), body: said(shots::split(&s.text).1, self.shots.get(&s.key).cloned().unwrap_or_default()) }));
         out
     }
 
@@ -329,8 +343,18 @@ impl Chat {
             None if i.images.is_empty() => paths.iter().map(|p| shots::url(p)).collect(),
             None => i.images.iter().filter_map(|v| v.get("url")?.as_str().map(str::to_owned)).collect(),
         };
-        Body::User { text: text.to_owned(), images }
+        said(text, images)
     }
+}
+
+fn said(text: &str, images: Vec<String>) -> Body {
+    let (text, notes) = notes::split(text);
+    Body::User { text: text.to_owned(), images, notes }
+}
+
+fn own(mut queued: Vec<Queued>) -> Vec<Queued> {
+    queued.iter_mut().for_each(|q| q.text = shots::unpasted(&q.text));
+    queued
 }
 
 fn same(a: &str, b: &str) -> bool {
@@ -499,11 +523,21 @@ mod tests {
     }
 
     #[test]
+    fn a_message_with_a_quote_takes_the_row_it_was_sent_in() {
+        let mut c = Chat::new("p");
+        let note = Note { text: "一段话".into(), ..Note::default() };
+        let text = notes::join("改这里", std::slice::from_ref(&note));
+        let key = c.send(&text, 1.0);
+        c.upsert(vec![Item { id: "u".into(), kind: Kind::User, text: format!("\n\n<pasted_content id=\"1a\">\n{text}\n</pasted_content id=\"1a\">\n"), ..Item::default() }], 1);
+        assert_eq!(c.rows, [Row { key, body: Body::User { text: "改这里".into(), images: vec![], notes: vec![note] } }]);
+    }
+
+    #[test]
     fn a_picture_sent_stays_the_one_drawn() {
         let mut c = Chat::new("p");
         c.replace(page(vec![], 0, 0));
         let k = c.send("/a/herdr/uploads/1.png 看看", 0.0);
-        let mine = Body::User { text: "看看".into(), images: vec![shots::url("/a/herdr/uploads/1.png")] };
+        let mine = Body::User { text: "看看".into(), images: vec![shots::url("/a/herdr/uploads/1.png")], notes: vec![] };
         assert_eq!(c.rows, [Row { key: k.clone(), body: mine.clone() }]);
         c.upsert(vec![Item { images: vec![json!({"url": "/api/herdr/image/x.png"})], ..user("u1", "[Image #1] 看看") }], 1);
         assert_eq!(c.rows, [Row { key: k, body: mine }]);

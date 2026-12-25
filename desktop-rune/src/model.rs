@@ -271,6 +271,13 @@ impl Item {
         self.kind == Kind::User && self.command != "output" || self.command == "input"
     }
 
+    /// Leaves the person's words as they wrote them.
+    pub fn unpaste(&mut self) {
+        if self.kind == Kind::User {
+            self.text = crate::shots::unpasted(&self.text);
+        }
+    }
+
     /// `time` in milliseconds since the epoch.
     pub fn at(&self) -> Option<f64> {
         let n = |r: std::ops::Range<usize>| self.time.get(r)?.parse::<i64>().ok();
@@ -332,7 +339,9 @@ impl Page {
     pub fn read(v: &Value) -> Page {
         let p = v.get("page").unwrap_or(&Value::Null);
         let n = |k: &str| p.get(k).and_then(Value::as_f64).unwrap_or(0.0) as i64;
-        Page { items: read_list(p.get("items")), start: n("start"), end: n("end"), queued: read_list(v.get("queued")), session: v.get("session_id").and_then(Value::as_str).unwrap_or_default().to_owned() }
+        let mut items: Vec<Item> = read_list(p.get("items"));
+        items.iter_mut().for_each(Item::unpaste);
+        Page { items, start: n("start"), end: n("end"), queued: read_list(v.get("queued")), session: v.get("session_id").and_then(Value::as_str).unwrap_or_default().to_owned() }
     }
 }
 
@@ -350,6 +359,14 @@ impl Prompt {
     /// Options are ticked, then sent together.
     pub fn many(&self) -> bool {
         self.options.iter().any(|o| o.checked.is_some())
+    }
+
+    /// The option that takes one's own words (`isFreeText` in alma-core's
+    /// prompt.go): by its name, or the last of those to tick, whose name is
+    /// what was written there.
+    pub fn free(&self) -> Option<usize> {
+        let named = self.options.iter().position(|o| o.label.starts_with("Type something"));
+        named.or_else(|| self.options.iter().rposition(|o| o.checked.is_some()).filter(|_| !self.submit.is_null()))
     }
 }
 
@@ -424,6 +441,16 @@ impl Child {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn a_question_knows_where_ones_own_words_go() {
+        let p = |o: Value, submit: Value| read::<Prompt>(json!({"options": o, "submit": submit})).unwrap().free();
+        assert_eq!(p(json!([{"label": "Go"}, {"label": "Type something else"}, {"label": "Chat about this"}]), Value::Null), Some(1));
+        assert_eq!(p(json!([{"label": "Yes"}, {"label": "No"}]), Value::Null), None);
+        // Ticked, it is called what was written there.
+        assert_eq!(p(json!([{"label": "Go", "checked": false}, {"label": "zig", "checked": true}]), json!({"label": "Submit", "row": 2})), Some(1));
+        assert_eq!(p(json!([{"label": "Go", "checked": false}]), Value::Null), None);
+    }
 
     #[test]
     fn nulls_and_unknown_values_read_as_defaults() {

@@ -7,6 +7,7 @@ use rune::{Align, El, Icon, Side, SurfaceFit, Tx, col, el, icon, row, text, text
 use super::{item, menu, toggle_menu};
 use crate::icons;
 use crate::model::{AgentStatus, Prompt, agent_name};
+use crate::notes::Note;
 use crate::theme::*;
 use crate::ui::{Menu, Online, Permission, Place, Shot, Ui, project_name};
 
@@ -36,8 +37,18 @@ pub fn error(s: &Ui, t: &'static Theme) -> Option<El> {
 fn ask(s: &Ui, t: &'static Theme, p: &Prompt) -> El {
     let mut head = col().w_full().px(12.0).pb(10.0).gap(6.0);
     let c = &p.context;
-    let what = if c.command.is_empty() { &c.raw } else { &c.command };
-    if !what.is_empty() {
+    let free = p.free();
+    // A question says itself; the rest of its panel is no part of it.
+    let what = if !c.command.is_empty() {
+        &c.command
+    } else if free.is_some() && !p.question.is_empty() {
+        ""
+    } else {
+        &c.raw
+    };
+    if let Some(all) = answers(p) {
+        head = head.child(text(all).font(PROSE).color(t.fg).wrap());
+    } else if !what.is_empty() {
         head = head.child(text(crate::chat::clip(what, 12)).font(CODE.lh(20.0)).color(t.fg).wrap().selectable(true));
     } else {
         if !p.question.is_empty() {
@@ -53,6 +64,8 @@ fn ask(s: &Ui, t: &'static Theme, p: &Prompt) -> El {
     if asked(&p.question) != p.question {
         options.sort_by_key(|(_, o)| o.label.starts_with("No"));
     }
+    // Words of one's own go in the composer.
+    options.retain(|(_, o)| !o.label.starts_with("Type something"));
     for (at, (i, o)) in options.into_iter().enumerate() {
         let n = o.number.clone();
         let on = s.picked.contains(&n);
@@ -66,19 +79,35 @@ fn ask(s: &Ui, t: &'static Theme, p: &Prompt) -> El {
             .hover(t.hover)
             .press(t.hover)
             .child(text((at + 1).to_string()).font(BODY.lh(20.0)).color(t.mute).min_w(9.0))
-            .child(text(said(&o.label)).font(BODY.lh(20.0)).color(t.fg).grow(1.0).shrink().wrap());
+            .child(
+                col()
+                    .grow(1.0)
+                    .shrink()
+                    .child(text(said(&o.label)).font(BODY.lh(20.0)).color(t.fg).wrap())
+                    .children(Some(s.chat.option_detail(&p.question, &o.label)).filter(|d| !d.is_empty()).map(|d| text(d).font(SMALL.lh(18.0)).color(t.mute).wrap())),
+            );
         if on {
             r = r.child(icon(&icons::CHECK, 14.0).color(t.sub));
         }
         if at == 0 && !p.many() {
             r = r.fill(t.fill);
         }
-        e = e.child(r.on_press(move |s: &mut Ui| s.answer(i)));
+        e = e.child(if free == Some(i) { r.on_press(|_: &mut Ui, tx: &mut Tx| tx.focus("composer", false)) } else { r.on_press(move |s: &mut Ui| s.answer(i)) });
     }
     if p.many() {
         e = e.child(row().w_full().justify_end().pt(6.0).child(super::button(t, "submit", "提交", true).on_press(Ui::submit_answers)));
     }
     e
+}
+
+/// Several questions end with their answers, to go over before they are sent.
+/// The last one is read off the screen as the question.
+fn answers(p: &Prompt) -> Option<String> {
+    p.options.first().filter(|o| o.label == "Submit answers")?;
+    // Over them stands the row of tabs.
+    let all = p.context.raw.split_once("\n\n").map_or("", |v| v.1);
+    let lines = all.lines().chain(p.question.lines()).map(|l| l.split_whitespace().collect::<Vec<_>>().join(" "));
+    Some(lines.filter(|l| !l.is_empty()).collect::<Vec<_>>().join("\n"))
 }
 
 fn asked(q: &str) -> &str {
@@ -102,6 +131,8 @@ fn said(label: &str) -> Cow<'_, str> {
         "No, exit" => "不信任，退出".into(),
         "Yes" | "Yes, proceed" | "Allow" | "Allow once" => "允许".into(),
         "No" | "Deny" | "Reject" => "拒绝".into(),
+        "Submit answers" => "提交".into(),
+        "Cancel" => "取消".into(),
         "Always allow" | "Allow always" => "始终允许".into(),
         _ if l.starts_with("No, and tell") => "拒绝并说明".into(),
         _ => l.into(),
@@ -114,9 +145,11 @@ pub fn view(s: &Ui, t: &'static Theme) -> El {
     let empty = rune::TextEdit::default();
     let draft = s.drafts.get(s.draft_key()).unwrap_or(&empty);
     let shots = s.shots();
-    let blank = draft.text.trim().is_empty() && shots.is_empty();
+    let notes = s.notes();
+    let blank = draft.text.trim().is_empty() && shots.is_empty() && notes.is_empty();
     let ready = s.message().is_some();
-    let hint = !new && shots.is_empty() && !s.suggestion.is_empty() && draft.text.is_empty();
+    let answer = s.editing().is_none() && s.prompt.as_ref().is_some_and(|p| p.free().is_some());
+    let hint = !new && !answer && notes.is_empty() && shots.is_empty() && !s.suggestion.is_empty() && draft.text.is_empty();
     let field = text_input(draft, BODY.lh(22.0))
         .key("composer")
         .w_full()
@@ -125,7 +158,7 @@ pub fn view(s: &Ui, t: &'static Theme) -> El {
         .color(t.fg)
         .caret(t.fg, t.select)
         .label("消息")
-        .placeholder(if hint { s.suggestion.as_str() } else { "输入消息" }, t.mute)
+        .placeholder(if hint { s.suggestion.as_str() } else if answer { "输入回答" } else { "输入消息" }, t.mute)
         .on_edit(Ui::draft)
         .on_input_change(|s: &mut Ui, _| s.typing())
         .on_submit(|s: &mut Ui, tx| s.send(tx))
@@ -181,10 +214,26 @@ pub fn view(s: &Ui, t: &'static Theme) -> El {
         .border(1.0, t.line)
         .on_drop_files(|s: &mut Ui, files, tx| s.add_files(files, tx))
         .children((!shots.is_empty()).then(|| row().key("shots").w_full().gap(8.0).flex_wrap().children(shots.iter().map(|x| shot(t, x)))))
+        .children((!notes.is_empty()).then(|| col().key("notes").w_full().gap(4.0).children(notes.iter().enumerate().map(|(i, n)| note(t, i, n)))))
         .child(field)
         .child(bar);
     e = e.children(menus(s, t, new, agent)).children(super::complete::view(s, t));
     e
+}
+
+/// What a message points at: a quote by its words, a comment by its place too.
+pub fn noted(t: &'static Theme, n: &Note) -> El {
+    let r = row().gap(8.0).center_y().child(icon(if n.is_quote() { &icons::QUOTE } else { &icons::COMMENT }, 14.0).color(t.mute));
+    let r = r.children((!n.is_quote()).then(|| text(n.place()).font(SMALL).color(t.fg)));
+    r.child(text(n.line()).font(SMALL).color(t.sub).shrink().truncate())
+}
+
+fn note(t: &'static Theme, at: usize, n: &Note) -> El {
+    let off = row().key("off").size(20.0, 20.0).radius(6.0).center().hover(t.hover).label("移除").child(icon(&icons::CLOSE, 12.0).color(t.mute));
+    noted(t, n).key(format!("note-{at}")).w_full().h(28.0).pl(10.0).pr(4.0).radius(8.0).fill(t.code).child(el().grow(1.0)).child(off.on_press(move |s: &mut Ui, tx: &mut Tx| {
+        s.remove_note(at);
+        tx.focus("composer", false);
+    }))
 }
 
 fn shot(t: &'static Theme, x: &Shot) -> El {
@@ -299,5 +348,19 @@ mod tests {
         assert_eq!(super::said("Yes, and don't ask again for go test commands in /a/project"), "始终允许 go test");
         assert_eq!(super::said("Yes, and don't ask again"), "始终允许");
         assert_eq!(super::said("用 SQLite"), "用 SQLite");
+    }
+
+    #[test]
+    fn the_answers_are_gone_over_without_the_tabs() {
+        let p = |label: &str| {
+            crate::model::read::<crate::model::Prompt>(serde_json::json!({
+                "question": "语言:  zig",
+                "options": [{"label": label}, {"label": "Cancel"}],
+                "context": {"raw": "Ask  存储 ✔   语言 ✔   Submit\n\n存储:  first own"},
+            }))
+            .unwrap()
+        };
+        assert_eq!(super::answers(&p("Submit answers")).as_deref(), Some("存储: first own\n语言: zig"));
+        assert_eq!(super::answers(&p("Go")), None);
     }
 }

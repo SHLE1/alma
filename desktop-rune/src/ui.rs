@@ -23,6 +23,7 @@ mod find;
 mod git;
 mod helper;
 mod keys;
+mod notes;
 pub mod notify;
 pub mod prefs;
 mod health;
@@ -230,6 +231,8 @@ pub struct Ui {
 
     pub drafts: HashMap<String, TextEdit>,
     pub shots: HashMap<String, Vec<shots::Shot>>,
+    pub notes: HashMap<String, Vec<crate::notes::Note>>,
+    pub selected: Option<notes::Selected>,
     shot_keys: u64,
     /// Waiting messages open in the composer, by session.
     pub edits: HashMap<String, queue::Edit>,
@@ -635,6 +638,7 @@ impl Ui {
         self.unwatch();
         self.prompt = None;
         self.picked.clear();
+        self.selected = None;
         self.suggestion.clear();
         self.children.clear();
         self.panel = None;
