@@ -18,7 +18,9 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime/debug"
+	"slices"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
@@ -81,10 +83,24 @@ func main() {
 			}
 		}()
 	}
+	addToolDirs()
 	c := core.New(core.Options{DataDir: dir, Port: port, Version: buildVersion})
 	srv := &http.Server{Handler: c, ReadHeaderTimeout: 10 * time.Second}
 	log.Printf("[core] listening on %s", l.Addr())
 	if err := c.Serve(ctx, srv, func() error { return srv.Serve(l) }); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		log.Fatalf("[core] %v", err)
 	}
+}
+
+// addToolDirs puts where people's tools are at the end of PATH: an app opened
+// from the Finder has only the system's, and git and gh are run from here.
+func addToolDirs() {
+	home, _ := os.UserHomeDir()
+	path := filepath.SplitList(os.Getenv("PATH"))
+	for _, d := range []string{"/opt/homebrew/bin", "/usr/local/bin", filepath.Join(home, ".local", "bin")} {
+		if !slices.Contains(path, d) {
+			path = append(path, d)
+		}
+	}
+	os.Setenv("PATH", strings.Join(path, string(os.PathListSeparator)))
 }

@@ -68,3 +68,5 @@ bin/alma-computer-use-mcp.mjs
 
 # TypeScript incremental build info
 *.tsbuildinfo
+
+desktop-rune/target

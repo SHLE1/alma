@@ -1,0 +1,51 @@
+name: Alma Code for Mac
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "desktop-rune/**"
+      - "server-go/**"
+      - ".github/workflows/alma-code-mac.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: alma-code-mac-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  app:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: server-go/go.mod
+          cache-dependency-path: server-go/go.sum
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            desktop-rune/target
+          key: rune-${{ runner.arch }}-${{ hashFiles('desktop-rune/Cargo.lock', 'desktop-rune/rust-toolchain.toml') }}
+      - run: cargo test --locked --features dev
+        working-directory: desktop-rune
+      - run: go test ./internal/cli ./internal/core ./internal/lead ./internal/swarm
+        working-directory: server-go
+      - run: desktop-rune/mac/package.sh
+      - name: It starts, and its server answers
+        run: |
+          "desktop-rune/dist/Alma Code.app/Contents/MacOS/alma" & app=$!
+          for i in $(seq 30); do curl -sf http://127.0.0.1:23011/api/health && break; sleep 1; done
+          curl -sf http://127.0.0.1:23011/api/health
+          sleep 5
+          ps -o pid,rss,comm -ax | grep -i 'alma' | grep -v grep
+          kill $app
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Alma-Code-mac
+          path: desktop-rune/dist/*.zip
