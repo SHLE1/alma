@@ -142,7 +142,8 @@ fn status(s: &Ui, p: &Pane) -> (Option<&'static rune::Icon>, String) {
 }
 
 fn card(s: &Ui, t: &'static Theme, p: &Pane) -> El {
-    let on = s.sel == p.pane_id;
+    // A thread has no card of its own: the session it belongs to stands for it.
+    let on = s.sel == p.pane_id || s.current().is_some_and(|c| c.parent_pane_id == p.pane_id);
     let quiet = !on && matches!(p.agent_status, AgentStatus::Working | AgentStatus::Idle | AgentStatus::Unknown);
     let (sign, word) = status(s, p);
     let id = p.pane_id.clone();
