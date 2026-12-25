@@ -8,7 +8,7 @@ use rune::{FileDialogOptions, GridRow, Key, KeyEvent, TextEdit, Tx};
 use serde_json::{Value, json};
 
 use crate::ansi;
-use crate::chat::Chat;
+use crate::chat::{Chat, Load};
 use crate::link::{self, Link, Watch};
 use crate::model::{AgentStatus, Archived, Changes, Child, Pane, Prompt, Snapshot, Workspace, read, read_list};
 use crate::net::{Failed, enc};
@@ -478,6 +478,17 @@ impl Ui {
         self.leave();
         self.sel = pane.to_owned();
         self.chat = Chat::new(pane);
+        let slow = pane.to_owned();
+        if let Some(l) = &self.link {
+            l.run(
+                |_| std::thread::sleep(Duration::from_millis(200)),
+                move |s, (), _| {
+                    if s.chat.pane == slow && s.chat.load == Load::Loading {
+                        s.chat.load = Load::Slow;
+                    }
+                },
+            );
+        }
         if shell {
             self.show_term(tx);
         } else {

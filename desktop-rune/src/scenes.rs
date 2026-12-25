@@ -27,7 +27,13 @@ pub const ALL: &[(&str, fn(&mut Ui))] = &[
     ("file", file),
     ("shelves", shelves),
     ("settings", settings),
-    ("empty", |_| {}),
+    ("empty", |s| s.online = Online::On),
+    ("loading", |s| {
+        chat(s);
+        s.chat = Chat::new("1");
+        s.chat.load = crate::chat::Load::Slow;
+        s.prompt = None;
+    }),
 ];
 
 const NOW: f64 = 1_798_160_000_000.0;

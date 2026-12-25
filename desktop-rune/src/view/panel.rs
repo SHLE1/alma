@@ -82,16 +82,16 @@ fn list(key: &'static str) -> El {
 
 fn state(s: &str) -> &'static str {
     match s {
-        "starting" | "working" => "工作中",
         "needs_you" => "待处理",
-        "done" => "完成",
         "error" => "出错",
         "stopped" | "missing" => "已停止",
         _ => "",
     }
 }
 
+/// A word only for a thread that needs a look; a done one steps back.
 fn child(t: &'static Theme, c: &Child) -> El {
+    let done = matches!(c.state.as_str(), "done" | "idle");
     let e = row()
         .key(c.reference.clone())
         .w_full()
@@ -101,8 +101,9 @@ fn child(t: &'static Theme, c: &Child) -> El {
         .center_y()
         .radius(8.0)
         .child(icon(icons::agent(&c.agent), 14.0).color(t.sub))
-        .child(text(c.title.as_str()).font(BODY).color(t.fg).grow(1.0).truncate())
-        .child(text(state(&c.state)).font(SMALL).color(t.mute));
+        .child(text(c.title.as_str()).font(BODY).color(if done { t.mute } else { t.fg }).grow(1.0).truncate())
+        .children(done.then(|| icon(&icons::CHECK, 14.0).color(t.mute)))
+        .child(text(state(&c.state)).font(SMALL).color(t.sub));
     match c.pane().map(str::to_owned) {
         Some(p) => e.hover(t.hover).on_press(move |s: &mut Ui, tx: &mut Tx| s.open(&p, tx)),
         None => e,

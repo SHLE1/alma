@@ -68,6 +68,12 @@ fn header(s: &Ui, t: &'static Theme, lead: f32, trail: f32, shell: bool) -> El {
         .children(side_button(s, t))
         .child(text(project).font(BODY).color(t.mute))
         .child(text(title).font(STRONG).color(t.fg).grow(1.0).truncate());
+    if !s.children.is_empty() {
+        let on = matches!(s.panel, Some(Panel::Children));
+        bar = bar.child(tool(t, "children", &icons::BRANCH, "子任务", on).on_press(|s: &mut Ui| {
+            s.panel = if matches!(s.panel, Some(Panel::Children)) { None } else { Some(Panel::Children) };
+        }));
+    }
     if !shell {
         let on = s.place == Place::Term;
         bar = bar.child(
@@ -87,12 +93,6 @@ fn header(s: &Ui, t: &'static Theme, lead: f32, trail: f32, shell: bool) -> El {
         .child(tool(t, "files", &icons::FOLDER, "文件", files).on_press(Ui::toggle_files))
         .child(tool(t, "changes", &icons::DIFF, "改动", changes).on_press(Ui::toggle_changes))
         .child(tool(t, "shell", &icons::TERM, "新终端", false).on_press(Ui::new_shell));
-    if !s.children.is_empty() {
-        let on = matches!(s.panel, Some(Panel::Children));
-        bar = bar.child(tool(t, "children", &icons::BRANCH, "子任务", on).on_press(|s: &mut Ui| {
-            s.panel = if matches!(s.panel, Some(Panel::Children)) { None } else { Some(Panel::Children) };
-        }));
-    }
     bar.child(tool(t, "session-menu", &icons::DOTS, "更多", s.menu == Some(Menu::Session)).on_press(|s: &mut Ui| toggle_menu(s, Menu::Session)))
 }
 

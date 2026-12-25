@@ -8,7 +8,7 @@ use super::{item, menu, toggle_menu};
 use crate::icons;
 use crate::model::{AgentStatus, Prompt, agent_name};
 use crate::theme::*;
-use crate::ui::{Menu, Permission, Place, Ui, project_name};
+use crate::ui::{Menu, Online, Permission, Place, Ui, project_name};
 
 pub fn above(s: &Ui, t: &'static Theme) -> Vec<El> {
     let mut out: Vec<El> = error(s, t).into_iter().collect();
@@ -131,7 +131,8 @@ pub fn view(s: &Ui, t: &'static Theme) -> El {
         let c = chip(t, "agent", Some(icons::agent(agent)), agent_name(agent), new);
         bar = bar.child(if new { c.on_press(|s: &mut Ui| toggle_menu(s, Menu::Agent)) } else { c });
     }
-    if new {
+    // Before the projects are in, there is none to ask for.
+    if new && s.online != Online::Starting {
         let name = s.workspace(&s.fresh.workspace).map_or("添加项目", project_name);
         bar = bar.child(chip(t, "project", Some(&icons::FOLDER), name, true).on_press(|s: &mut Ui| toggle_menu(s, Menu::Project)));
     }

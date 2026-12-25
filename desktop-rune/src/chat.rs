@@ -13,6 +13,8 @@ use crate::model::{Item, Kind, Page, Queued, Tool};
 pub enum Load {
     #[default]
     Loading,
+    /// Loading for long enough to show it.
+    Slow,
     Ready,
     /// Nothing to show, and why.
     Failed(String),

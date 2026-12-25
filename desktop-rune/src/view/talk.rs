@@ -20,6 +20,7 @@ pub fn view(s: &Ui, t: &'static Theme) -> El {
         Load::Failed(_) if c.rows.is_empty() => {
             return area.center().gap(12.0).child(text("没有可显示的对话").font(BODY).color(t.mute)).child(button(t, "to-term", "打开终端", false).on_press(|s: &mut Ui, tx: &mut Tx| s.show_term(tx)));
         }
+        Load::Slow if c.rows.is_empty() => return area.pt(20.0).px(24.0).center_y().child(bones(t)),
         _ if c.rows.is_empty() => return area,
         _ => {}
     }
@@ -40,6 +41,18 @@ pub fn view(s: &Ui, t: &'static Theme) -> El {
         )
         .virtual_rows_version((&c.pane, c.rev));
     area.pt(20.0).scroll(ScrollSpec::stick_bottom()).child(list)
+}
+
+/// A conversation's outline: a question, an answer.
+fn bones(t: &'static Theme) -> El {
+    let bar = |w: f32| row().w(w).h(14.0).radius(4.0).fill(t.fill);
+    col()
+        .w_full()
+        .max_w(WIDTH)
+        .gap(18.0)
+        .child(row().self_end().w(280.0).h(42.0).radius(16.0).fill(t.fill))
+        .child(bar(140.0))
+        .child(col().gap(10.0).child(bar(560.0)).child(bar(420.0)))
 }
 
 fn older(t: &'static Theme) -> El {
@@ -88,7 +101,7 @@ fn prose(t: &Theme) -> MarkdownStyle {
 }
 
 fn fold(t: &'static Theme, name: &str, open: bool, c: rune::Color) -> El {
-    row().self_start().gap(8.0).center_y().py(2.0).max_w(WIDTH).child(text(name).font(BODY).color(c).shrink().truncate()).child(icon(if open { &icons::DOWN } else { &icons::RIGHT }, 12.0).color(t.mute))
+    row().w_full().gap(8.0).center_y().py(2.0).max_w(WIDTH).child(text(name).font(BODY).color(c).shrink().truncate()).child(icon(if open { &icons::DOWN } else { &icons::RIGHT }, 12.0).color(t.mute))
 }
 
 fn work(s: &Ui, t: &'static Theme, key: &str, line: &str, running: bool, steps: &[Step]) -> El {
