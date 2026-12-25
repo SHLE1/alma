@@ -651,6 +651,14 @@ func TestRewindPost(t *testing.T) {
 		t.Fatal(read())
 	}
 
+	// To before the first message: no conversation is left to resume, so the
+	// agent starts anew.
+	b.calls()
+	wantJSON(t, post(`{"pane_id":"w1:p1","message_id":"u1","mode":"conversation"}`, 200), `{"ok":true,"text":"make a.txt","conversation":true,"code":false}`)
+	if calls := b.calls(); !strings.Contains(calls, `"kind":"claude","pane_id":"w1:p1","args":[]`) {
+		t.Errorf("not started anew:\n%s", calls)
+	}
+
 	// A herdr that won't answer is a 502, and the fork is taken back.
 	before, _ := os.ReadDir(projects)
 	b.callMu.Lock()

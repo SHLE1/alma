@@ -3,9 +3,9 @@
 use super::*;
 
 impl Ui {
-    pub fn pin(&mut self) {
+    pub fn pin(&mut self, pane: &str) {
         self.menu = None;
-        let Some(tab) = self.current().map(|p| p.tab_id.clone()) else { return };
+        let Some(tab) = self.pane(pane).map(|p| p.tab_id.clone()) else { return };
         let was = self.pins.len();
         self.pins.retain(|t| *t != tab);
         if self.pins.len() == was {
@@ -17,10 +17,12 @@ impl Ui {
     }
 
     /// Done with: off the list, kept in the shelf under it.
-    pub fn archive(&mut self, tx: &mut Tx) {
+    pub fn archive(&mut self, pane: &str, tx: &mut Tx) {
         self.menu = None;
-        let (Some(l), pane) = (self.link.clone(), self.sel.clone()) else { return };
-        self.go(Place::New, tx);
+        let Some(l) = self.link.clone() else { return };
+        if self.sel == pane {
+            self.go(Place::New, tx);
+        }
         l.post("/api/herdr/archive", json!({"pane": pane}), |s, r, _| {
             s.report(r);
             s.load_archive();
@@ -35,14 +37,18 @@ impl Ui {
             s.load_archive();
             if let Some(p) = pane {
                 s.open(&p, tx);
+                // The list may not know yet that an agent runs in it.
+                s.show_chat(tx);
             }
         });
     }
 
-    pub fn close_shell(&mut self, tx: &mut Tx) {
+    pub fn close_shell(&mut self, pane: &str, tx: &mut Tx) {
         self.menu = None;
-        let (Some(l), pane) = (self.link.clone(), self.sel.clone()) else { return };
-        self.go(Place::New, tx);
+        let Some(l) = self.link.clone() else { return };
+        if self.sel == pane {
+            self.go(Place::New, tx);
+        }
         l.post("/api/herdr/close", json!({"pane": pane}), |s, r, _| s.report(r));
     }
 
@@ -83,6 +89,4 @@ impl Ui {
             });
         });
     }
-
-    // The side panel.
 }

@@ -5,7 +5,7 @@ use std::borrow::Cow;
 use rune::{Align, Cycle, El, GrowthSpec, ScrollSpec, Side, SurfaceFit, Tx, col, el, icon, row, text};
 use rune_kit_core::{Markdown, MarkdownStyle};
 
-use super::button;
+use super::{button, message};
 use crate::chat::{Body, Chat, Load, Row, Step, Turn};
 use crate::icons;
 use crate::theme::*;
@@ -18,7 +18,9 @@ const SAME: f32 = 16.0;
 /// stands apart, and an answer reads as one stretch.
 fn space(over: &Body, under: &Body) -> f32 {
     match (over, under) {
-        (Body::User { .. }, _) | (_, Body::User { .. }) => 32.0,
+        // Their buttons stand in this room.
+        (Body::User { .. }, _) | (Body::Text { .. }, Body::User { .. }) => 32.0 - message::BUTTONS,
+        (_, Body::User { .. }) => 32.0,
         (Body::Text { .. }, Body::Text { .. }) => SAME,
         (Body::Text { .. }, _) | (_, Body::Text { .. }) => 20.0,
         _ => SAME,
@@ -29,7 +31,7 @@ pub fn view(s: &Ui, t: &'static Theme) -> El {
     let c = &s.chat;
     let area = col().key("chat").w_full().grow(1.0).min_h(0.0);
     match &c.load {
-        Load::Failed(_) if c.rows.is_empty() => {
+        Load::Failed(_) if c.rows.is_empty() && !c.rewound() => {
             return area.center().gap(12.0).child(text("没有可显示的对话").font(BODY).color(t.mute)).child(button(t, "to-term", "打开终端", false).on_press(|s: &mut Ui, tx: &mut Tx| s.show_term(tx)));
         }
         Load::Slow if c.rows.is_empty() => return area.pt(20.0).px(24.0).center_y().child(bones(t)),
@@ -47,13 +49,13 @@ pub fn view(s: &Ui, t: &'static Theme) -> El {
             80.0,
             move |s: &Ui, i| if i < more { Cow::Borrowed("older") } else { s.chat.rows.get(i - more).map_or(Cow::Borrowed(""), |r| Cow::Borrowed(r.key.as_str())) },
             move |s: &Ui, i| {
-                let e = if i < more { Some(older(t)) } else { s.chat.rows.get(i - more).map(|r| line(s, t, r, false)) };
+                let e = if i < more { Some(older(t)) } else { s.chat.rows.get(i - more).map(|r| message::with_buttons(s, t, i - more, line(s, t, r, false))) };
                 let over = i.checked_sub(more + 1).and_then(|n| s.chat.rows.get(n)).zip(s.chat.rows.get(i.saturating_sub(more)));
                 let over = over.map_or(if i > 0 { SAME } else { 0.0 }, |(a, b)| space(&a.body, &b.body));
                 row().w_full().px(24.0).pt(over).justify_center().children(e.map(|e| col().grow(1.0).shrink().max_w(WIDTH).child(e)))
             },
         )
-        .virtual_rows_version((&c.pane, c.rev, s.pictures_in()));
+        .virtual_rows_version((&c.pane, c.rev, s.pictures_in(), message::version(s)));
     let turn = s.turn().map(|n| row().key("turn").w_full().px(24.0).pt(20.0).justify_center().child(col().grow(1.0).shrink().max_w(WIDTH).child(busy(t, n, s.now()))));
     let area = area.pt(20.0).pb(18.0).scroll(ScrollSpec::stick_bottom()).on_scroll_tail_gap(200.0, |s: &mut Ui, away| s.away = away).child(list).children(turn);
     let down = s.away.then(|| {
@@ -83,7 +85,11 @@ pub fn aside(s: &Ui, c: &Chat, t: &'static Theme) -> El {
     // Laid out whole: a second list of virtual rows beside the chat's trips a
     // check in Rune's painter. The server sends 200 entries at most.
     let rows = c.rows.iter().enumerate().map(|(i, r)| {
-        let over = i.checked_sub(1).map_or(0.0, |n| space(&c.rows[n].body, &r.body));
+        let over = i.checked_sub(1).map_or(0.0, |n| match (&c.rows[n].body, &r.body) {
+            // No buttons here to stand in it.
+            (Body::User { .. }, _) | (_, Body::User { .. }) => 32.0,
+            (a, b) => space(a, b),
+        });
         col().key(r.key.clone()).w_full().px(8.0).pt(over).child(line(s, t, r, true))
     });
     area.scroll(ScrollSpec::stick_bottom()).children(rows)

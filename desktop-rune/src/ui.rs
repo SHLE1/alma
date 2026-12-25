@@ -9,12 +9,13 @@ use serde_json::{Value, json};
 
 use crate::agents::{Models, Pick};
 use crate::ansi;
-use crate::chat::{Chat, Load, Turn};
+use crate::chat::{Body, Chat, Load, Turn};
 use crate::link::{self, Link, Watch};
 use crate::model::{AgentStatus, Archived, Changes, Child, Pane, Prompt, Snapshot, Workspace, read, read_list};
 use crate::net::{Failed, enc};
 use crate::theme::TERM;
 
+mod acts;
 mod complete;
 mod compose;
 mod files;
@@ -27,6 +28,9 @@ mod queue;
 mod session;
 
 pub use helper::Helper;
+pub use acts::{Acts, Found, Rewind};
+#[cfg(feature = "dev")]
+pub use acts::{Lost, Rename};
 pub use keys::Input;
 pub use pictures::SIDE;
 
@@ -58,6 +62,8 @@ pub enum Menu {
     Agent,
     Project,
     Handoff,
+    /// A session's in the sidebar, where it was right-clicked.
+    Card,
     /// When to send what is written.
     Later,
     /// A session's own, under its header button.
@@ -203,6 +209,7 @@ pub struct Ui {
     pub away: bool,
     pub hide_side: bool,
     pub error: String,
+    pub acts: Acts,
     /// The moment scenes are drawn at; the clock otherwise.
     pub fixed_now: Option<f64>,
 
@@ -594,6 +601,7 @@ impl Ui {
         self.panel = None;
         self.menu = None;
         self.error.clear();
+        self.acts.leave();
         self.loading_older = false;
         self.away = false;
         self.starting = None;
@@ -783,6 +791,17 @@ mod tests {
         assert_eq!(u.helpers("busy"), 1);
         u.search = Some(TextEdit::new("nothing like it"));
         assert_eq!(u.sections(), Sections::default());
+        // What was said counts once a name doesn't.
+        u.archived = vec![Archived { id: "x".into(), title: "Fix the tray".into(), ..Archived::default() }];
+        u.acts.hits.live = vec![("idle".into(), "a".into()), ("gone".into(), "b".into())];
+        u.acts.hits.archived = vec![("x".into(), "c".into())];
+        let found = |u: &Ui| u.found().iter().map(|f| match f {
+            Found::Live(p, w) => format!("{} {w}", p.pane_id),
+            Found::Archived(a, w) => format!("{} {w}", a.id),
+        }).collect::<Vec<_>>();
+        assert_eq!(found(&u), ["idle a", "x c"]);
+        u.search = Some(TextEdit::new("tray"));
+        assert_eq!(found(&u), ["x ", "idle a"], "by name first, and once");
     }
 
     #[test]

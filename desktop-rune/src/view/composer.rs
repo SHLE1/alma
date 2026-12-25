@@ -262,7 +262,7 @@ fn menus(s: &Ui, t: &'static Theme, new: bool, agent: &str) -> Option<El> {
             )
         }
         Menu::Model => super::model::picker(s, t),
-        Menu::Session => return None,
+        Menu::Session | Menu::Card => return None,
     })
 }
 
