@@ -22,6 +22,8 @@ mod files;
 mod find;
 mod helper;
 mod keys;
+pub mod notify;
+pub mod prefs;
 mod health;
 mod models;
 mod pictures;
@@ -181,6 +183,9 @@ pub struct Ui {
     pub pins: Vec<String>,
     pub archived: Vec<Archived>,
     pub installed: Vec<String>,
+    pub prefs: prefs::Prefs,
+    pub set: prefs::Settings,
+    pub muted_tabs: Vec<String>,
     /// What the agent on screen can be on, and whose this is: agent, folder.
     pub models: Models,
     models_of: (String, String),
@@ -380,26 +385,13 @@ impl Ui {
 
     pub fn connected(&mut self) {
         let Some(l) = &self.link else { return };
-        l.get("/api/herdr/agents".into(), |s, r, _| {
-            if let Ok(v) = r {
-                s.installed = v
-                    .get("installed")
-                    .and_then(Value::as_array)
-                    .into_iter()
-                    .flatten()
-                    .filter_map(|a| a.as_str().or_else(|| a.get("kind").or(a.get("agent")).or(a.get("id"))?.as_str()).map(str::to_owned))
-                    .collect();
-                if !s.installed.contains(&s.fresh.agent) {
-                    s.fresh.agent = ["claude", "codex", "pi"].iter().map(|a| (*a).to_owned()).find(|a| s.installed.contains(a)).unwrap_or_default();
-                }
-                s.load_models();
-            }
-        });
         l.get("/api/herdr/pins".into(), |s, r, _| {
             if let Ok(v) = r {
                 s.read_pins(&v);
             }
         });
+        self.load_agents();
+        self.load_prefs();
         self.load_archive();
     }
 
@@ -431,7 +423,12 @@ impl Ui {
                 if !on {
                     self.setup();
                 }
-                std::mem::replace(&mut self.online, next.clone()) != next
+                let went = self.read_setup(&v);
+                std::mem::replace(&mut self.online, next.clone()) != next || went
+            }
+            Some("prefs_changed") => {
+                self.read_prefs(v.get("prefs").cloned().unwrap_or_default());
+                true
             }
             Some("pins") => {
                 self.read_pins(&v);
@@ -468,11 +465,11 @@ impl Ui {
             return;
         }
         let Some(l) = &self.link else { return };
-        l.get("/api/herdr/setup".into(), |s, r, _| {
+        l.get("/api/herdr/setup".into(), |s, r, tx| {
             let Some(l) = &s.link else { return };
             let phase = r.ok().and_then(|v| v.get("phase").and_then(Value::as_str).map(str::to_owned)).unwrap_or_default();
             match phase.as_str() {
-                "missing" | "not_installed" => s.place = Place::Settings,
+                "missing" | "not_installed" => s.go(Place::Settings, tx),
                 "stopped" | "installed" => l.post("/api/herdr/setup/start", json!({}), |s, r, _| s.report(r)),
                 _ => {}
             }
@@ -491,6 +488,7 @@ impl Ui {
         }
         let before = self.pane(&self.sel).map(|p| (p.agent_status, p.blocked_kind.clone()));
         let had = !self.threads().is_empty();
+        self.announce(&snap);
         self.snap = snap;
         self.show_threads(had);
         if self.workspace(&self.fresh.workspace).is_none() {
@@ -717,9 +715,18 @@ impl Ui {
 
     pub fn go(&mut self, to: Place, tx: &mut Tx) {
         self.leave();
+        if to == Place::Settings {
+            if self.place != Place::Settings {
+                self.set.from.clone_from(&self.sel);
+            }
+            self.turn_to(self.set.page);
+        }
         self.sel.clear();
         self.place = to;
         if to == Place::New {
+            if self.draft().text.is_empty() {
+                self.fresh_defaults();
+            }
             tx.focus_when_shown("composer", false);
         }
         self.load_models();

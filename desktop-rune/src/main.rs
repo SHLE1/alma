@@ -46,12 +46,14 @@ fn main() {
         .titlebar(Titlebar::new(view::BAR))
         .chrome(Chrome { full_size_content: true, traffic_lights: Some((18.0, 19.0)), drag_regions: true })
         .on_key_capture(Ui::shortcut)
+        .on_window_focus(|e| ui::notify::focused(e.focused()))
         .on_visibility(|s: &mut Ui, seen, _| s.seen(seen))
         .release_gpu_when_minimized(Duration::from_secs(30));
     let handle = app.handle();
     app.on_ready(move |_| {
         // After the first frame, and never for a picture of a scene.
         if !headless {
+            ui::notify::listen(handle.clone());
             let h = handle.clone();
             handle.update(move |s, _| {
                 s.link.get_or_insert_with(|| Link::open(h));

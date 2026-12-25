@@ -73,6 +73,9 @@ type Service struct {
 	// leaves that tree to Node.
 	RemoteTree func(ctx context.Context, host, path string, showHidden bool) (any, error)
 	DB         func() *sql.DB // workspaces, for the remote check of a pane's tree
+	// PreferredAgent is the person's default agent ("": none picked), for a
+	// server that keeps no settings database; nil reads the database.
+	PreferredAgent func() string
 	// MutesChanged tells Node's herdr service the new mute list (B77); nil
 	// leaves the mutes routes to Node.
 	MutesChanged MutesChanged

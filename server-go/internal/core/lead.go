@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 
 	"github.com/yetone/alma/server-go/internal/herdr"
 	"github.com/yetone/alma/server-go/internal/jsonx"
@@ -41,6 +42,9 @@ func (h *leadHost) Herdr() lead.Herdr { return leadHerdr{h.c.rt, h.c.svc} }
 
 func (h *leadHost) DefaultAgent(ctx context.Context) string {
 	kinds, _ := h.InstalledAgents(ctx)
+	if a := h.c.prefs.get().Agent; slices.Contains(kinds, a) {
+		return a
+	}
 	for _, k := range kinds {
 		if k == "claude" {
 			return k

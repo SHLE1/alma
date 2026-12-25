@@ -5,27 +5,20 @@ use super::*;
 impl Ui {
     /// The window's own shortcuts, before anything with focus.
     pub fn shortcut(&mut self, k: &KeyEvent, tx: &mut Tx) -> bool {
-        if k.key == Key::Escape && self.menu.take().is_some() {
+        if self.record_key(k, tx) || k.key == Key::Escape && (self.menu.take().is_some() || self.set.open.take().is_some()) {
             return true;
-        }
-        if !k.mods.cmd || k.mods.alt || k.mods.shift {
-            return false;
         }
         // Off macOS ⌘ is Ctrl, which the terminal needs for itself.
         if self.place == Place::Term && !cfg!(target_os = "macos") {
             return false;
         }
+        if self.command_for(k, tx) {
+            return true;
+        }
+        if !k.mods.cmd || k.mods.alt || k.mods.shift {
+            return false;
+        }
         match k.key {
-            Key::Command('n') => self.go(Place::New, tx),
-            Key::Command('k') => {
-                self.search = Some(TextEdit::default());
-                self.hide_side = false;
-                tx.focus_when_shown("search", false);
-            }
-            Key::Command('f') if self.place == Place::Chat => self.open_find(tx),
-            Key::Command('b') => self.hide_side = !self.hide_side,
-            Key::Command('j') => self.toggle_term(tx),
-            Key::Command(',') => self.go(Place::Settings, tx),
             Key::Command(c @ '1'..='9') => {
                 let n = c as usize - '1' as usize;
                 let Some(id) = self.sections().active.get(n).map(|p| p.pane_id.clone()) else { return true };

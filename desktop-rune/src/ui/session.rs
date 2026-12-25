@@ -109,7 +109,7 @@ impl Ui {
                 if let Some(id) = r.as_ref().ok().and_then(|v| v.pointer("/result/workspace/workspace_id")?.as_str()) {
                     let id = id.to_owned();
                     if s.workspace(&id).is_none() {
-                        s.snap.workspaces.push(Workspace { workspace_id: id.clone(), label: base(&dir).to_owned(), folder: dir });
+                        s.snap.workspaces.push(Workspace { workspace_id: id.clone(), label: base(&dir).to_owned(), folder: dir, ..Workspace::default() });
                     }
                     s.fresh.workspace = id;
                 }

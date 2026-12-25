@@ -34,12 +34,17 @@ impl Ui {
         }
     }
 
+    /// What a new session of `agent` is asked to be on.
+    pub(super) fn fresh_pick(&self, agent: &str) -> Pick {
+        self.fresh.picks.get(agent).or(self.prefs.models.get(agent)).cloned().unwrap_or_default()
+    }
+
     /// What the agent is on, or will be started on.
     pub fn on(&self) -> Pick {
         let own = &self.models.current;
         let or = |a: &str, b: &str| if a.is_empty() { b.to_owned() } else { a.to_owned() };
         if self.place == Place::New || self.starting.is_some() {
-            let p = self.fresh.picks.get(self.agent()).cloned().unwrap_or_default();
+            let p = self.fresh_pick(self.agent());
             return Pick { model: or(&p.model, &own.model), effort: or(&p.effort, &own.effort) };
         }
         let c = &self.chat;

@@ -322,9 +322,9 @@ func (s *Service) worktreesGet(w http.ResponseWriter, r *http.Request, _ []byte,
 	return nil
 }
 
-// worktreeRemove is POST /api/herdr/worktrees/remove {workspace}: the
-// worktree the workspace is in is removed from disk and the workspace
-// closed. Its branch stays.
+// worktreeRemove is POST /api/herdr/worktrees/remove {workspace, path?}: the
+// worktree the workspace is in, or the one of its repository at path, is
+// removed from disk and the workspace open there closed. Its branch stays.
 func (s *Service) worktreeRemove(w http.ResponseWriter, r *http.Request, body []byte, over bool) error {
 	b, ok := b88Body(r, body, over)
 	if !ok {
@@ -342,7 +342,8 @@ func (s *Service) worktreeRemove(w http.ResponseWriter, r *http.Request, body []
 			also = append(also, id)
 		}
 	}
-	t, err := s.Runtime.Router.RemoveWorktree(workspace, also...)
+	path, _ := b.Val("path").(string)
+	t, err := s.Runtime.Router.removeWorktree(workspace, path, also...)
 	if err != nil {
 		worktreeHTTPError(w, r, err)
 		return nil
@@ -366,9 +367,31 @@ func worktreeHTTPError(w http.ResponseWriter, r *http.Request, err error) {
 // that aren't committed, is on commits no branch has, is locked, or when
 // an agent works in it or another workspace is open there.
 func (r *CallRouter) RemoveWorktree(workspace string, also ...string) (Worktree, error) {
+	return r.removeWorktree(workspace, "", also...)
+}
+
+// removeWorktree is RemoveWorktree, of the worktree at path when one is given:
+// one the repository of the workspace has, whether or not it is open.
+func (r *CallRouter) removeWorktree(workspace, path string, also ...string) (Worktree, error) {
 	g, machine, list, here, err := r.worktreesOf(workspace)
 	if err != nil {
 		return Worktree{}, err
+	}
+	mine := []string{workspace}
+	if path != "" {
+		at := slices.IndexFunc(list, func(t Worktree) bool {
+			p := g.ToHost(t.Path)
+			return p == path || machine == "" && sameFolder(p, path)
+		})
+		if at < 0 || list[at].Main {
+			return Worktree{}, &WorktreeError{"not_worktree", "There is no such worktree."}
+		}
+		if at != here {
+			here, mine = at, nil
+			if id := r.openedAt(path, machine); id != "" {
+				mine = []string{id}
+			}
+		}
 	}
 	if here < 0 || list[here].Main {
 		return Worktree{}, &WorktreeError{"not_worktree", "This workspace isn’t in a worktree of its own."}
@@ -394,7 +417,6 @@ func (r *CallRouter) RemoveWorktree(workspace string, also ...string) (Worktree,
 		panes[ws] = append(panes[ws], p)
 	}
 	// One shown as part of it goes with it only when it is all in the folder.
-	mine := []string{workspace}
 	for _, id := range also {
 		if len(panes[id]) > 0 && !slices.ContainsFunc(panes[id], func(p *jsonx.Object) bool { return !in(p) }) {
 			mine = append(mine, id)

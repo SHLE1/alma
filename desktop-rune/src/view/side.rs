@@ -8,7 +8,7 @@ use crate::model::{AgentStatus, Pane};
 use crate::theme::*;
 use crate::ui::{Found, Menu, Place, Ui, base, since};
 
-const WIDTH: f32 = 288.0;
+pub const WIDTH: f32 = 288.0;
 
 pub fn view(s: &Ui, t: &'static Theme, lead: f32) -> El {
     let list = if s.seeking() { results(s, t) } else { sessions(s, t) };
