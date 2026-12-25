@@ -974,6 +974,17 @@ func (s *Service) answer(w http.ResponseWriter, r *http.Request, body []byte, ov
 	if opt >= 1 && opt <= float64(len(prompt.options)) {
 		option = int(opt)
 	}
+	// The label the option was chosen by: another question may be up by now.
+	if l, ok := b.Val("label").(string); ok && option > 0 && prompt.options[option-1].label != l {
+		e := jsonx.NewObject()
+		e.Set("code", "prompt_changed")
+		e.Set("message", "another choice is waiting now")
+		o := jsonx.NewObject()
+		o.Set("error", e)
+		o.Set("prompt", prompt.json())
+		httpx.JSON(w, r, 200, o)
+		return nil
+	}
 	var text *string
 	if t, ok := b.Val("text").(string); ok {
 		text = &t

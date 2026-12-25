@@ -223,7 +223,8 @@ pub fn rows(ansi: &str, p: &Palette, style: TextStyle) -> Vec<Rc<GridRow>> {
         let mut it = line.chars().peekable();
         while let Some(c) = it.next() {
             if c != '\x1b' {
-                row.put(c, &pen, p);
+                // Claude's mark is an emoji in most fonts.
+                row.put(if c == '⏺' { '●' } else { c }, &pen, p);
                 continue;
             }
             match it.next() {

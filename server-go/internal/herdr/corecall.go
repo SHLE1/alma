@@ -823,6 +823,9 @@ func (s *CoreSource) callCore(method string, p *jsonx.Object, timeout time.Durat
 		}); err != nil {
 			return nil, err
 		}
+		if p.Val("shell") == false {
+			return obj("workspace", obj("workspace_id", coreID(id))), nil
+		}
 		address, err := s.openShellFor(id, cwd, "", paramStr(p, CoreParentParam))
 		if err != nil {
 			return nil, err

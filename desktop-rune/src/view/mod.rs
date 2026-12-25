@@ -29,7 +29,11 @@ pub fn root(s: &Ui, cx: &mut Cx<Ui>) -> El {
         Place::Settings => settings::view(s, t, lead),
         Place::Chat | Place::Term => session(s, cx, t, lead, inset.trailing),
     };
-    all.child(body.key("main").grow(1.0).shrink().h_full().fill(t.main))
+    all.child(body.key(match s.place {
+        Place::New => "new",
+        Place::Settings => "settings",
+        _ => "session",
+    }).grow(1.0).shrink().h_full().fill(t.main))
 }
 
 fn new(s: &Ui, t: &'static Theme, lead: f32) -> El {

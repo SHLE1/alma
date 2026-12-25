@@ -103,7 +103,7 @@ fn chat(s: &mut Ui) {
     );
     s.prompt = read(json!({
         "question": "Do you want to proceed?",
-        "options": [{"number": 1, "label": "Yes"}, {"number": 2, "label": "Yes, and don't ask again for go test commands"}, {"number": 3, "label": "No"}],
+        "options": [{"number": "1", "label": "Yes"}, {"number": "2", "label": "Yes, and don't ask again for go test commands"}, {"number": "3", "label": "No"}],
         "context": {"title": "Bash command", "command": "go test ./internal/relay -run Reconnect"},
     }));
 }

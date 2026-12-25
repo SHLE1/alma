@@ -48,19 +48,20 @@ pub fn error(s: &Ui, t: &'static Theme) -> Option<El> {
 fn ask(s: &Ui, t: &'static Theme, p: &Prompt) -> El {
     let mut head = col().w_full().px(12.0).pb(10.0).gap(6.0);
     let c = &p.context;
-    if !c.command.is_empty() {
-        head = head.child(text(crate::chat::clip(&c.command, 12)).font(CODE.lh(20.0)).color(t.fg).wrap().selectable(true));
+    let what = if c.command.is_empty() { &c.raw } else { &c.command };
+    if !what.is_empty() {
+        head = head.child(text(crate::chat::clip(what, 12)).font(CODE.lh(20.0)).color(t.fg).wrap().selectable(true));
     } else {
         if !p.question.is_empty() {
             head = head.child(text(p.question.as_str()).font(PROSE).color(t.fg).wrap());
         }
         if !c.detail.is_empty() {
-            head = head.child(text(crate::chat::clip(&c.detail, 8)).font(SMALL.lh(18.0)).color(t.mute).wrap());
+            head = head.child(text(crate::chat::clip(&c.detail.join("\n"), 8)).font(SMALL.lh(18.0)).color(t.mute).wrap());
         }
     }
     let mut e = col().key("ask").w_full().pt(14.0).px(6.0).pb(6.0).radius(18.0).fill(t.card).border(1.0, t.line).child(head);
     for (i, o) in p.options.iter().enumerate() {
-        let n = o.number;
+        let n = o.number.clone();
         let on = s.picked.contains(&n);
         let mut r = row()
             .key(format!("option-{n}"))
@@ -71,7 +72,7 @@ fn ask(s: &Ui, t: &'static Theme, p: &Prompt) -> El {
             .radius(8.0)
             .hover(t.hover)
             .press(t.hover)
-            .child(text(n.to_string()).font(BODY.lh(20.0)).color(t.mute).min_w(9.0))
+            .child(text(n.as_str()).font(BODY.lh(20.0)).color(t.mute).min_w(9.0))
             .child(text(said(&o.label)).font(BODY.lh(20.0)).color(t.fg).grow(1.0).shrink().wrap());
         if on {
             r = r.child(icon(&icons::CHECK, 14.0).color(t.sub));
@@ -79,7 +80,7 @@ fn ask(s: &Ui, t: &'static Theme, p: &Prompt) -> El {
         if i == 0 && !p.many() {
             r = r.fill(t.fill);
         }
-        e = e.child(r.on_press(move |s: &mut Ui| s.answer(n)));
+        e = e.child(r.on_press(move |s: &mut Ui| s.answer(i)));
     }
     if p.many() {
         e = e.child(row().w_full().justify_end().pt(6.0).child(super::button(t, "submit", "提交", true).on_press(Ui::submit_answers)));
@@ -93,7 +94,10 @@ fn said(label: &str) -> Cow<'_, str> {
     let l = label.trim();
     let lasting = l.strip_prefix("Yes, and don't ask again").or_else(|| l.strip_prefix("Yes, and don’t ask again"));
     if let Some(rest) = lasting {
+        // "for go test commands in /a/project": the command is what counts.
         let what = rest.trim_start().trim_start_matches("for ").trim_end_matches('.');
+        let what = what.split_once(" in /").or(what.split_once(" in ~")).map_or(what, |w| w.0);
+        let what = what.strip_suffix(" commands").unwrap_or(what);
         return if what.is_empty() { "始终允许".into() } else { format!("始终允许 {what}").into() };
     }
     match l {
@@ -123,7 +127,7 @@ pub fn view(s: &Ui, t: &'static Theme) -> El {
         .placeholder(if hint { s.suggestion.as_str() } else { "输入消息" }, t.mute)
         .on_edit(Ui::draft)
         .on_submit(|s: &mut Ui, tx| s.send(tx))
-        .on_input_key(|s: &mut Ui, k, _| k.key == Key::Tab && !k.mods.shift && s.take_suggestion());
+        .on_input_key(|s: &mut Ui, k, tx| k.key == Key::Tab && !k.mods.shift && s.take_suggestion(tx));
     let mut bar = row().w_full().center_y().ml(-8.0);
     bar = bar.child(chip(t, "add", None, "", false).label("添加").child(icon(&icons::PLUS, 16.0).color(t.sub)).on_press(|s: &mut Ui| toggle_menu(s, Menu::Add)));
     let agent = if new { s.fresh.agent.as_str() } else { s.current().map_or("", |p| p.kind()) };
@@ -251,7 +255,7 @@ fn menus(s: &Ui, t: &'static Theme, new: bool, agent: &str) -> Option<El> {
 mod tests {
     #[test]
     fn a_lasting_yes_says_what_it_covers() {
-        assert_eq!(super::said("Yes, and don't ask again for go test commands"), "始终允许 go test commands");
+        assert_eq!(super::said("Yes, and don't ask again for go test commands in /a/project"), "始终允许 go test");
         assert_eq!(super::said("Yes, and don't ask again"), "始终允许");
         assert_eq!(super::said("用 SQLite"), "用 SQLite");
     }

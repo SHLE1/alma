@@ -91,7 +91,9 @@ impl Pane {
     }
 
     pub fn title(&self) -> &str {
-        [&self.label, &self.turn_title, &self.terminal_title_stripped]
+        // Claude names its session on its own; Codex and Pi put the folder there.
+        let own = if self.kind() == "claude" && self.terminal_title_stripped != "Claude Code" { self.terminal_title_stripped.as_str() } else { "" };
+        [&self.label, own, &self.turn_title, &self.terminal_title_stripped]
             .into_iter()
             .map(|s| s.trim())
             .find(|s| !s.is_empty())
@@ -211,7 +213,7 @@ impl Prompt {
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct Choice {
-    pub number: i64,
+    pub number: String,
     pub label: String,
     pub checked: Option<bool>,
 }
@@ -220,8 +222,10 @@ pub struct Choice {
 #[serde(default)]
 pub struct Context {
     pub title: String,
-    pub detail: String,
+    pub detail: Vec<String>,
     pub command: String,
+    /// The panel as it stands, where its parts could not be told apart.
+    pub raw: String,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
@@ -292,6 +296,20 @@ mod tests {
         assert_eq!(s.panes.len(), 2, "one unreadable pane doesn't cost the others");
         assert_eq!(s.panes[0].agent_status, AgentStatus::Unknown);
         assert_eq!(s.panes[1].title(), "修复");
+    }
+
+    /// GET /api/herdr/pending's, as alma-core writes it.
+    #[test]
+    fn a_choice_reads_as_the_server_sends_it() {
+        let p: Prompt = read(json!({
+            "question": "Do you want to proceed?",
+            "options": [{"number": "1", "label": "Yes", "selected": true, "checked": null}],
+            "context": {"title": "", "detail": ["Run tests"], "command": null, "notes": [], "raw": "go test ./..."},
+            "submit": null, "cursor": 0, "hints": "Esc to cancel",
+        }))
+        .unwrap();
+        assert_eq!((p.options[0].number.as_str(), p.context.raw.as_str()), ("1", "go test ./..."));
+        assert!(!p.many());
     }
 
     #[test]

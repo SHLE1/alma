@@ -64,6 +64,10 @@ func New(o Options) *Core {
 	if ro.Home == "" {
 		ro.Home, _ = os.UserHomeDir()
 	}
+	if ro.SummarizeTurn == nil {
+		// No model names a turn here: what the user asked does.
+		ro.SummarizeTurn = func(_ string, done func(string, error)) { done(".", nil) }
+	}
 	if ro.Session == "" {
 		ro.Session = ro.Getenv("ALMA_HERDR_SESSION")
 	}

@@ -143,7 +143,7 @@ pub struct Ui {
     pub loading_older: bool,
     pub term: Term,
     pub prompt: Option<Prompt>,
-    pub picked: BTreeSet<i64>,
+    pub picked: BTreeSet<String>,
     pub suggestion: String,
     pub children: Vec<Child>,
     pub panel: Option<Panel>,
@@ -385,7 +385,7 @@ impl Ui {
             }
             let next: Option<Prompt> = v.get_mut("prompt").map(Value::take).filter(|p| !p.is_null()).and_then(read);
             if next != s.prompt {
-                s.picked = next.iter().flat_map(|p| &p.options).filter(|o| o.checked == Some(true)).map(|o| o.number).collect();
+                s.picked = next.iter().flat_map(|p| &p.options).filter(|o| o.checked == Some(true)).map(|o| o.number.clone()).collect();
                 s.prompt = next;
             }
             let said = v.get("suggestion").and_then(Value::as_str).unwrap_or_default();
@@ -649,15 +649,17 @@ impl Ui {
         }
     }
 
-    pub fn answer(&mut self, option: i64) {
+    /// Chooses the option at `at`, by the label it was shown under: the
+    /// agent may have moved on to another question since.
+    pub fn answer(&mut self, at: usize) {
         let Some(p) = &self.prompt else { return };
-        if p.many() {
-            if !self.picked.remove(&option) {
-                self.picked.insert(option);
-            }
+        let Some(o) = p.options.get(at) else { return };
+        let (n, label) = (o.number.clone(), o.label.clone());
+        if p.many() && !self.picked.remove(&n) {
+            self.picked.insert(n);
         }
         let many = p.many();
-        self.reply(json!({"pane": self.sel, "option": option}), !many);
+        self.reply(json!({"pane": self.sel, "option": at + 1, "label": label}), !many);
     }
 
     pub fn submit_answers(&mut self) {
@@ -670,17 +672,21 @@ impl Ui {
         }
         let Some(l) = &self.link else { return };
         l.post("/api/herdr/answer", body, |s, r, _| {
-            s.report(r);
+            // Another question is up: showing it says enough.
+            if !matches!(&r, Err(e) if e.code == "prompt_changed") {
+                s.report(r);
+            }
             s.fetch_pending(Duration::from_millis(400));
         });
     }
 
-    pub fn take_suggestion(&mut self) -> bool {
+    pub fn take_suggestion(&mut self, tx: &mut Tx) -> bool {
         if self.suggestion.is_empty() || !self.draft().text.is_empty() {
             return false;
         }
         let s = std::mem::take(&mut self.suggestion);
         *self.draft() = TextEdit::new(s);
+        tx.focus("composer", false);
         true
     }
 
@@ -821,7 +827,7 @@ impl Ui {
                 return;
             }
             let Some(l) = &s.link else { return };
-            l.rpc("workspace.create", json!({"label": base(&dir), "cwd": dir, "focus": false}), move |s, r, _| {
+            l.rpc("workspace.create", json!({"label": base(&dir), "cwd": dir, "focus": false, "shell": false}), move |s, r, _| {
                 if let Some(id) = r.as_ref().ok().and_then(|v| v.pointer("/result/workspace/workspace_id")?.as_str()) {
                     let id = id.to_owned();
                     if s.workspace(&id).is_none() {
