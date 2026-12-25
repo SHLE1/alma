@@ -5,6 +5,8 @@ on:
   push:
     # Macs to build on are few: only what is packaged takes one.
     branches: [main, claude/project-thread-rqhu04]
+    # Published as a release. Not v*, which releases the other Alma.
+    tags: ["alma-code-*"]
     paths:
       - "desktop-rune/**"
       - "server-go/**"
@@ -53,3 +55,18 @@ jobs:
         with:
           name: Alma-Code-mac
           path: desktop-rune/dist/*.zip
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: app
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Alma-Code-mac
+      - run: gh release create "$GITHUB_REF_NAME" *.zip --verify-tag --title "Alma Code ${GITHUB_REF_NAME#alma-code-}" --notes ""
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
