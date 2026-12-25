@@ -3,6 +3,8 @@ name: Alma Code for Mac
 on:
   workflow_dispatch:
   push:
+    # Macs to build on are few: only what is packaged takes one.
+    branches: [main, claude/project-thread-rqhu04]
     paths:
       - "desktop-rune/**"
       - "server-go/**"
