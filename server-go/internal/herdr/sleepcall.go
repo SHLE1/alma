@@ -218,7 +218,7 @@ func (c *SleepCalls) wake(paneID string) error {
 		c.logf("[herdr] waking %s: %s %s", paneID, agent, session)
 		cwd, _ := e.Val("cwd").(string)
 		pm, _ := e.Val("permission_mode").(string)
-		launch := PaneLaunch{Agent: agent, Session: session, Flags: stringsIn(e.Val("args")), Cwd: cwd, PermissionMode: ParsePermissionMode(pm)}
+		launch := PaneLaunch{Agent: agent, Session: session, Flags: stringsIn(e.Val("args")), Cwd: cwd, PermissionMode: ParsePermissionModeFor(agent, pm)}
 		// Its shell first: the cd StartSession may type must reach a shell.
 		if c.WakeShell != nil {
 			if err := c.WakeShell(paneID); err != nil {

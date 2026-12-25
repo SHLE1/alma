@@ -131,9 +131,9 @@ func (s *Service) launchRoute(w http.ResponseWriter, r *http.Request, body []byt
 	}
 	if rawPerm, has := b.Get("permission_mode"); has && rawPerm != nil {
 		rawStr, _ := rawPerm.(string)
-		req.permissionMode = ParsePermissionMode(rawStr)
+		req.permissionMode = ParsePermissionModeFor(req.agent, rawStr)
 		if req.permissionMode == "" {
-			rpcError(w, r, 400, "bad_request", "permission_mode must be ask or bypass")
+			rpcError(w, r, 400, "bad_request", "permission_mode must be ask, bypass, or auto where the agent has it")
 			return nil
 		}
 	}

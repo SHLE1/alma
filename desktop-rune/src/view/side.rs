@@ -168,7 +168,7 @@ fn card(s: &Ui, t: &'static Theme, p: &Pane) -> El {
             .child(text(p.title()).font(BODY).color(if quiet { t.sub } else { t.fg }).grow(1.0).truncate())
             .child(icon(icons::agent(p.kind()), 14.0).color(t.sub)),
     );
-    let body = if on { body.fill(t.row).border(1.0, t.row_line) } else { body.hover(t.hover) };
+    let body = if on { body.fill(t.row) } else { body.hover(t.hover) };
     col().key(p.pane_id.clone()).w_full().py(2.0).child(body.key("card").label(p.title().to_owned()).on_press(move |s: &mut Ui, tx: &mut Tx| s.open(&id, tx)))
 }
 
@@ -200,5 +200,5 @@ fn shell(s: &Ui, t: &'static Theme, p: &Pane) -> El {
         .child(text(p.title()).font(BODY).color(t.sub).grow(1.0).truncate())
         .child(text(s.project(p)).font(SMALL).color(t.mute))
         .on_press(move |s: &mut Ui, tx: &mut Tx| s.open(&id, tx));
-    if s.sel == p.pane_id { e.fill(t.row).border(1.0, t.row_line) } else { e.hover(t.hover) }
+    if s.sel == p.pane_id { e.fill(t.row) } else { e.hover(t.hover) }
 }

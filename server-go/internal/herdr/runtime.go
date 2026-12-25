@@ -1008,7 +1008,7 @@ type claudePermBaseline struct {
 // fences pre-restart Claude transcript permissionMode records until Claude
 // appends a new record.
 func (r *Runtime) SetPanePermHint(paneID, mode string) {
-	mode = ParsePermissionMode(mode)
+	mode = ParseObservedPermissionMode(mode)
 	if paneID == "" || mode == "" {
 		return
 	}

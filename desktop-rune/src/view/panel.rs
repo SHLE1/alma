@@ -114,7 +114,7 @@ fn counts(t: &'static Theme, add: i64, del: i64) -> El {
     if add < 0 {
         return e.child(text("二进制").font(SMALL).color(t.mute));
     }
-    e.child(text(format!("+{add}")).font(SMALL).color(t.green)).child(text(format!("−{del}")).font(SMALL).color(t.red))
+    e.children((add > 0).then(|| text(format!("+{add}")).font(SMALL).color(t.green))).children((del > 0).then(|| text(format!("−{del}")).font(SMALL).color(t.red)))
 }
 
 fn changed(t: &'static Theme, f: &Changed, open: Option<&(String, Diff)>) -> El {
@@ -142,7 +142,7 @@ fn changed(t: &'static Theme, f: &Changed, open: Option<&(String, Diff)>) -> El 
     {
         // Enough to read; the rest is the editor's.
         const MOST: usize = 600;
-        let mut body = col().w_full().py(6.0).mb(6.0).radius(8.0).fill(t.code).border(1.0, t.line);
+        let mut body = col().w_full().py(6.0).mb(6.0).radius(8.0).fill(t.code);
         body = body.children(lines.iter().take(MOST).enumerate().map(|(i, l)| {
             let (c, tint) = match l.as_bytes().first() {
                 Some(b'+') => (t.green, Some(t.green)),

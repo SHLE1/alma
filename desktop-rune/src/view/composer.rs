@@ -4,7 +4,7 @@ use std::borrow::Cow;
 
 use rune::{Align, El, Icon, Key, Side, Tx, col, el, icon, row, text, text_input};
 
-use super::{item, menu, rule, toggle_menu};
+use super::{item, menu, toggle_menu};
 use crate::icons;
 use crate::model::{AgentStatus, Prompt, agent_name};
 use crate::theme::*;
@@ -22,7 +22,6 @@ pub fn above(s: &Ui, t: &'static Theme) -> Vec<El> {
             .center_y()
             .radius(12.0)
             .fill(t.code)
-            .border(1.0, t.line)
             .child(text(q.text.lines().next().unwrap_or_default()).font(BODY).color(t.sub).grow(1.0).truncate())
             .child(text("排队").font(SMALL).color(t.mute))
     }));
@@ -204,7 +203,7 @@ fn menus(s: &Ui, t: &'static Theme, new: bool, agent: &str) -> Option<El> {
         Menu::Add => {
             let mut m = up("add", 140.0)
                 .child(item(t, "attach", &icons::CLIP, "附件", false).on_press(|s: &mut Ui, tx: &mut Tx| s.attach(tx)))
-                .child(col().w_full().px(10.0).py(5.0).child(rule(t)))
+                .child(row().h(8.0))
                 .child(item(t, "delegate", &icons::BRANCH, "委派", false).on_press(|s: &mut Ui, tx: &mut Tx| s.use_skill("alma-lead", tx)));
             if !new {
                 m = m.child(item(t, "handoff", &icons::SWAP, "交接", false).on_press(|s: &mut Ui| s.menu = Some(Menu::Handoff)));

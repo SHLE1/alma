@@ -409,6 +409,7 @@ func (s *Service) registerB88(r *router.Registry) {
 	r.Handle(http.MethodPost, "/api/herdr/follow", Group, true, s.follow)
 	r.Handle(http.MethodPost, "/api/herdr/answer", Group, true, s.answer)
 	r.Handle(http.MethodGet, "/api/herdr/pending", Group, false, s.pending) // pending.go
+	r.Handle(http.MethodPost, "/api/herdr/offers", Group, true, s.offers) // offers.go
 	r.Handle(http.MethodPost, "/api/herdr/restart-agent", Group, true, s.restartAgentRoute)
 	r.Handle(http.MethodPost, "/api/herdr/permission-mode", Group, true, s.permissionModeRoute)
 	r.Handle(http.MethodPost, "/api/herdr/close", Group, true, s.closeChat)
@@ -1043,9 +1044,9 @@ func (s *Service) restartAgentRoute(w http.ResponseWriter, r *http.Request, body
 	permMode := ""
 	if rawPerm, has := b.Get("permission_mode"); has && rawPerm != nil {
 		rawStr, _ := rawPerm.(string)
-		permMode = ParsePermissionMode(rawStr)
+		permMode = ParseObservedPermissionMode(rawStr)
 		if permMode == "" {
-			rpcError(w, r, 400, "bad_request", "permission_mode must be ask or bypass")
+			rpcError(w, r, 400, "bad_request", "permission_mode must be ask, auto or bypass")
 			return nil
 		}
 	}
@@ -1105,8 +1106,9 @@ func (s *Service) restartAgentRoute(w http.ResponseWriter, r *http.Request, body
 }
 
 // permissionModeRoute is POST /api/herdr/permission-mode: switches a supported
-// coding agent pane between "ask" (confirm actions) and "bypass" (skip all
-// permission prompts). Sleeping panes update their stored launch args
+// coding agent pane between "ask" (confirm actions), "auto" (a reviewer
+// confirms them; Claude Code and Codex) and "bypass" (skip all permission
+// prompts). Sleeping panes update their stored launch args
 // immediately; live panes restart on the same session with updated flags.
 func (s *Service) permissionModeRoute(w http.ResponseWriter, r *http.Request, body []byte, over bool) error {
 	b, ok := b88Body(r, body, over)
@@ -1115,14 +1117,14 @@ func (s *Service) permissionModeRoute(w http.ResponseWriter, r *http.Request, bo
 	}
 	pane, _ := b.Val("pane_id").(string)
 	rawMode, _ := b.Val("mode").(string)
-	mode := ParsePermissionMode(rawMode)
+	mode := ParseObservedPermissionMode(rawMode)
 	fallbackAgent, _ := b.Val("agent").(string)
 	fallbackSession, _ := b.Val("session_id").(string)
 	if fallbackSession == "" && s.Runtime != nil {
 		fallbackSession = s.Runtime.SessionInSnapshot(pane)
 	}
 	if pane == "" || mode == "" {
-		rpcError(w, r, 400, "bad_request", "expected {pane_id, mode: \"ask\" | \"bypass\"}")
+		rpcError(w, r, 400, "bad_request", "expected {pane_id, mode: \"ask\" | \"auto\" | \"bypass\"}")
 		return nil
 	}
 	if s.Runtime != nil && s.Runtime.Sleep != nil {

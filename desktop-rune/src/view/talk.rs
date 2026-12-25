@@ -82,7 +82,7 @@ fn prose(t: &Theme) -> MarkdownStyle {
         .link_underline(t.mute)
         .body_font(PROSE)
         .code_block_font(CODE)
-        .code_block(t.code, t.line)
+        .code_block(t.code, t.code)
         .inline_code_bg(t.fill)
         .selection(t.select)
 }
@@ -113,7 +113,7 @@ fn step(s: &Ui, t: &'static Theme, p: &Step) -> El {
     if open {
         let whole = if p.what.lines().count() > 1 { format!("{}\n\n{}", p.what, p.detail) } else { p.detail.clone() };
         if !whole.trim().is_empty() {
-            e = e.child(col().w_full().px(12.0).py(10.0).radius(8.0).fill(t.code).border(1.0, t.line).child(text(whole).font(CODE).color(t.sub).wrap().selectable(true)));
+            e = e.child(col().w_full().px(12.0).py(10.0).radius(8.0).fill(t.code).child(text(whole).font(CODE).color(t.sub).wrap().selectable(true)));
         }
     }
     e

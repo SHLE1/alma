@@ -21,7 +21,6 @@ pub struct Theme {
     /// Quiet fills: a bubble, a segmented control, the first choice.
     pub fill: Color,
     pub row: Color,
-    pub row_line: Color,
     pub hover: Color,
     pub accent: Color,
     pub on_accent: Color,
@@ -50,7 +49,6 @@ static LIGHT: LazyLock<Theme> = LazyLock::new(|| Theme {
     line: rgb(0xe3e3e8),
     fill: rgb(0xececf0),
     row: rgb(0xffffff),
-    row_line: rgb(0xebebef),
     hover: rgba(0x1c1c21, 0.05),
     accent: rgb(0x45474e),
     on_accent: rgb(0xffffff),
@@ -71,7 +69,6 @@ static DARK: LazyLock<Theme> = LazyLock::new(|| Theme {
     line: rgb(0x333339),
     fill: rgb(0x2d2d33),
     row: rgb(0x2f3035),
-    row_line: rgba(0, 0.0),
     hover: rgba(0xffffff, 0.06),
     accent: rgb(0xc6c8ce),
     on_accent: rgb(0x17181b),

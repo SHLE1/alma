@@ -737,7 +737,7 @@ func (s *CoreSource) startAgent(pane string, p *jsonx.Object) (any, error) {
 	} else {
 		s.Sessions.Launched(pane, "", 0)
 	}
-	reqPerm := ParsePermissionMode(paramStr(p, "permission_mode"))
+	reqPerm := ParsePermissionModeFor(kind, paramStr(p, "permission_mode"))
 	if kind == "pi" {
 		piPerm := reqPerm
 		if piPerm == "" && HasExplicitPermissionFlag(kind, args) {

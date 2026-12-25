@@ -423,6 +423,9 @@ func (h *hubSession) restartAgentWithOptions(paneID, thenPrompt, fallbackAgent, 
 			}
 			return "", rpcErr("unsupported_agent", name+" does not support per-pane permission modes")
 		}
+		if ParsePermissionModeFor(*agentPtr, permissionMode) == "" {
+			return "", rpcErr("unsupported_agent", *agentPtr+" has no auto mode")
+		}
 	} else if agentPtr == nil || !isResumable(*agentPtr) || *agentPtr == "agy" {
 		// agy's live conversation is read from its lock by AgySessions; normal
 		// restart keeps the existing non-agy guard while permission switching

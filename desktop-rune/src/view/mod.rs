@@ -7,7 +7,7 @@ mod side;
 mod talk;
 mod term;
 
-use rune::{Align, Cx, El, Icon, Side, Tx, col, el, icon, row, text};
+use rune::{Align, Cx, El, Icon, Side, Tx, col, icon, row, text};
 
 use crate::icons;
 use crate::theme::*;
@@ -67,7 +67,6 @@ fn header(s: &Ui, t: &'static Theme, lead: f32, trail: f32, shell: bool) -> El {
     bar = bar
         .children(side_button(s, t))
         .child(text(project).font(BODY).color(t.mute))
-        .child(text("/").font(BODY).color(t.mute))
         .child(text(title).font(STRONG).color(t.fg).grow(1.0).truncate());
     if !shell {
         let on = s.place == Place::Term;
@@ -131,7 +130,7 @@ fn segment(t: &'static Theme, name: &'static str, on: bool) -> El {
 pub fn button(t: &'static Theme, key: &'static str, name: &str, main: bool) -> El {
     let e = row().key(key).h(32.0).px(14.0).center().radius(8.0).hover(t.hover).press(t.hover);
     let name = text(name).font(TextStyleExt::medium(13.0));
-    if main { e.fill(t.accent).child(name.color(t.on_accent)) } else { e.fill(t.card).border(1.0, t.line).child(name.color(t.fg)) }
+    if main { e.fill(t.accent).child(name.color(t.on_accent)) } else { e.fill(t.fill).child(name.color(t.fg)) }
 }
 
 /// A menu hung on the element keyed `on`.
@@ -154,10 +153,6 @@ pub fn item(t: &'static Theme, key: impl Into<String>, i: &'static Icon, name: &
     let e = row().key(key.into()).w_full().h(34.0).px(10.0).gap(10.0).center_y().radius(8.0).hover(t.hover).press(t.hover).role("menuitem");
     let e = e.child(icon(i, 16.0).color(t.sub)).child(text(name).font(TextStyleExt::regular(13.0)).color(t.fg).grow(1.0).truncate());
     if on { e.child(icon(&icons::CHECK, 14.0).color(t.sub)) } else { e }
-}
-
-pub fn rule(t: &'static Theme) -> El {
-    el().w_full().h(1.0).fill(t.line)
 }
 
 pub struct TextStyleExt;
