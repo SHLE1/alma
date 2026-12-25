@@ -11,6 +11,7 @@ package herdr
 import (
 	"bytes"
 	"context"
+	"github.com/yetone/alma/server-go/internal/worktreedir"
 	"math"
 	"os"
 	"os/exec"
@@ -23,7 +24,6 @@ import (
 	"time"
 
 	"github.com/yetone/alma/server-go/internal/jsonx"
-	"github.com/yetone/alma/server-go/internal/workspaces"
 )
 
 // WorktreeSetting is what a workspace remembers: whether new chats in it
@@ -361,7 +361,7 @@ func worktreeNames(n int) []string {
 	seen := map[string]bool{}
 	var out []string
 	for len(out) < n {
-		name := notNameChar.ReplaceAllString(workspaces.WorktreeName(), "")
+		name := notNameChar.ReplaceAllString(worktreedir.Name(), "")
 		if !seen[name] {
 			seen[name] = true
 			out = append(out, name)

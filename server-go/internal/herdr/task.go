@@ -25,7 +25,6 @@ import (
 	"github.com/yetone/alma/server-go/internal/cliname"
 	"github.com/yetone/alma/server-go/internal/herdrtranscript"
 	"github.com/yetone/alma/server-go/internal/jsonx"
-	"github.com/yetone/alma/server-go/internal/workspaces"
 	"github.com/yetone/alma/server-go/internal/worktreedir"
 )
 
@@ -345,7 +344,7 @@ var isDir = func(p string) bool {
 // (task.ts deps.hostDir): on Windows a WSL folder /home/u/app is
 // \\wsl.localhost\<distro>\home\u\app. "" for a folder taken as it is;
 // tests replace it.
-var hostDir = workspaces.WslFolderHere
+var hostDir = WslFolderHere
 
 // hereDir is p as herdr opens it here.
 func hereDir(p string) string {

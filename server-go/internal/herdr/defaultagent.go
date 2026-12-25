@@ -22,7 +22,6 @@ import (
 	"time"
 
 	"github.com/yetone/alma/server-go/internal/jsonx"
-	"github.com/yetone/alma/server-go/internal/providers"
 )
 
 var (
@@ -133,7 +132,7 @@ func (s *Service) defaultAgent(ctx context.Context) string {
 	if id == "" || id == "__auto__" || id == "__builtin__" {
 		return installedAgent()
 	}
-	row, err := providers.ByID(ctx, db, id)
+	row, err := ProviderRow(ctx, db, id)
 	if err != nil || row == nil {
 		return installedAgent()
 	}

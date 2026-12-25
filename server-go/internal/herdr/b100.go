@@ -27,7 +27,6 @@ import (
 
 	"github.com/yetone/alma/server-go/internal/httpx"
 	"github.com/yetone/alma/server-go/internal/jsonx"
-	"github.com/yetone/alma/server-go/internal/providers"
 	"github.com/yetone/alma/server-go/internal/router"
 )
 
@@ -142,7 +141,7 @@ func openableURL(raw any) (u string, ok, bad bool) {
 		return "", false, true
 	}
 	t := jsonx.TrimJS(s)
-	if p, good := providers.ParseFetchURL(t); good {
+	if p, good := ParseFetchURL(t); good {
 		if p.Path == "" && p.RawPath == "" {
 			p.Path = "/"
 		}

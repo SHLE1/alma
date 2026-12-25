@@ -8,12 +8,12 @@ package herdr
 import (
 	"context"
 	"errors"
+	"github.com/yetone/alma/server-go/internal/httpx"
 	"net/http"
 	"regexp"
 	"time"
 
 	"github.com/yetone/alma/server-go/internal/jsonx"
-	"github.com/yetone/alma/server-go/internal/nodebridge"
 )
 
 // phoneRPCTimeout: agent.wait and prompt --wait can block for minutes; the
@@ -89,7 +89,7 @@ func (r *Runtime) PhoneCall(method string, params any) (status int, body *jsonx.
 
 // PhoneRPC is the Service's RPC on the runtime (herdrPhoneRpcForGo).
 func (r *Runtime) PhoneRPC() RPC {
-	return func(_ context.Context, method string, params any, hasParams bool) (*nodebridge.Answer, bool, error) {
+	return func(_ context.Context, method string, params any, hasParams bool) (*httpx.Answer, bool, error) {
 		if !hasParams {
 			params = nil
 		}
@@ -97,7 +97,7 @@ func (r *Runtime) PhoneRPC() RPC {
 		if after != nil {
 			defer after()
 		}
-		return &nodebridge.Answer{Status: status, Body: body.String()}, true, nil
+		return &httpx.Answer{Status: status, Body: body.String()}, true, nil
 	}
 }
 

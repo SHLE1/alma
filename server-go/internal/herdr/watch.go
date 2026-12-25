@@ -14,6 +14,7 @@ package herdr
 
 import (
 	"fmt"
+	"github.com/yetone/alma/server-go/internal/isodate"
 	"math"
 	"os"
 	"regexp"
@@ -22,7 +23,6 @@ import (
 	"sync"
 	"unicode/utf16"
 
-	"github.com/yetone/alma/server-go/internal/cron"
 	"github.com/yetone/alma/server-go/internal/jsonx"
 )
 
@@ -655,7 +655,7 @@ func jsDateMS(v any) (float64, bool) {
 	case nil, bool, float64:
 		return jsonx.ToNumber(x), true
 	case string:
-		return cron.DateParseISO(x)
+		return isodate.Parse(x)
 	}
 	return 0, false
 }
@@ -727,7 +727,7 @@ func FollowedChats(watches []*jsonx.Object, snapshot any, online bool) ([]*jsonx
 		if !ok {
 			return nil, fmt.Errorf("herdr: a watch's startedAt is no date")
 		}
-		started, err := cron.ISOString(startMS)
+		started, err := isodate.String(startMS)
 		if err != nil {
 			return nil, err
 		}
@@ -739,7 +739,7 @@ func FollowedChats(watches []*jsonx.Object, snapshot any, online bool) ([]*jsonx
 		if !ok {
 			return nil, fmt.Errorf("herdr: a watch's activeAt is no date")
 		}
-		activeAt, err := cron.ISOString(atMS)
+		activeAt, err := isodate.String(atMS)
 		if err != nil {
 			return nil, err
 		}
@@ -804,7 +804,7 @@ func WaitsOnItself(items []any, now float64) bool {
 		at := math.NaN()
 		if tv := ccGet(it, "time"); jsonx.Truthy(tv) {
 			if s, ok := tv.(string); ok {
-				if ms, ok := cron.DateParseISO(s); ok {
+				if ms, ok := isodate.Parse(s); ok {
 					at = ms
 				}
 			}

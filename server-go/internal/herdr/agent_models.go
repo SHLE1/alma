@@ -26,7 +26,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/yetone/alma/server-go/internal/acpsession"
 	"github.com/yetone/alma/server-go/internal/httpx"
 	"github.com/yetone/alma/server-go/internal/jsonx"
 )
@@ -596,11 +595,10 @@ func runListCommand(name string, args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	home, _ := os.UserHomeDir()
-	host := acpsession.Host{GOOS: runtime.GOOS, Home: home, Getenv: os.Getenv, Environ: os.Environ}
-	pathKey, pathVal := host.AugmentedAcpPath()
+	pathKey, pathVal, _ := AgentPath(runtime.GOOS, home, os.Getenv, os.Environ)
 	bin := name
 	if name == "agy" {
-		if resolved := host.ResolveAgyCliPath(pathVal, map[string]string{"AGY_BIN": os.Getenv("AGY_BIN")}); resolved != "" {
+		if resolved := AgyCli(home, pathVal); resolved != "" {
 			bin = resolved
 		}
 	} else {

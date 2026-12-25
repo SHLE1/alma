@@ -23,7 +23,6 @@ import (
 	"strings"
 
 	"github.com/yetone/alma/server-go/internal/httpx"
-	"github.com/yetone/alma/server-go/internal/workspaces"
 )
 
 // PaneCwd is herdr's cwdOf(pane) in Node (nodebridge.Client.HerdrPaneCwd):
@@ -154,7 +153,7 @@ func (s *Service) paneFiles(w http.ResponseWriter, r *http.Request, _ []byte, _ 
 			return paneFail(w, r, err.Error())
 		}
 	} else {
-		tree, err := workspaces.TreeAt(real, start, showHidden, depth)
+		tree, err := FolderTree(real, start, showHidden, depth)
 		if err != nil {
 			var pe *fs.PathError
 			if errors.As(err, &pe) {
@@ -182,7 +181,7 @@ func (s *Service) remoteHost(ctx context.Context, p string) string {
 	if db == nil {
 		return ""
 	}
-	host, _ := workspaces.RemoteHost(ctx, db, p)
+	host, _ := RemoteHostOf(ctx, db, p)
 	return host
 }
 
@@ -200,16 +199,16 @@ func (s *Service) paneFileContent(w http.ResponseWriter, r *http.Request, _ []by
 	if v, ok := q["maxBytes"]; ok {
 		vals.Set("maxBytes", v)
 	}
-	maxBytes, ok := workspaces.MaxBytesParam(vals)
+	maxBytes, ok := MaxBytesParam(vals)
 	if !ok {
 		return httpx.ErrDefer
 	}
-	res, err := workspaces.PreviewErr(file, maxBytes)
+	res, err := FilePreview(file, maxBytes)
 	switch {
 	case err == nil:
 		httpx.JSON(w, r, http.StatusOK, res)
 		return nil
-	case errors.Is(err, workspaces.ErrIsDir):
+	case errors.Is(err, ErrIsDir):
 		httpx.Error(w, r, http.StatusBadRequest, "Path is a directory")
 		return nil
 	case errors.Is(err, httpx.ErrDefer):
