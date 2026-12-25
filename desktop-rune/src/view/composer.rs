@@ -209,11 +209,11 @@ fn menus(s: &Ui, t: &'static Theme, new: bool, agent: &str) -> Option<El> {
             let mut m = up("add", 140.0)
                 .child(item(t, "attach", &icons::CLIP, "附件", false).on_press(|s: &mut Ui, tx: &mut Tx| s.attach(tx)))
                 .child(row().h(8.0))
-                .child(item(t, "delegate", &icons::BRANCH, "委派", false).on_press(|s: &mut Ui, tx: &mut Tx| s.use_skill("alma-lead", tx)));
+                .child(item(t, "delegate", &icons::BRANCH, "委派", false).on_press(|s: &mut Ui, tx: &mut Tx| s.use_skill("alma-code-lead", tx)));
             if !new {
                 m = m.child(item(t, "handoff", &icons::SWAP, "交接", false).on_press(|s: &mut Ui| s.menu = Some(Menu::Handoff)));
             }
-            m.child(item(t, "swarm", &icons::BOARD, "蜂群", false).on_press(|s: &mut Ui, tx: &mut Tx| s.use_skill("alma-swarm", tx)))
+            m.child(item(t, "swarm", &icons::BOARD, "蜂群", false).on_press(|s: &mut Ui, tx: &mut Tx| s.use_skill("alma-code-swarm", tx)))
         }
         Menu::Handoff => {
             let to = s.installed.iter().filter(|a| *a != agent);

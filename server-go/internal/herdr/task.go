@@ -22,6 +22,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/yetone/alma/server-go/internal/cliname"
 	"github.com/yetone/alma/server-go/internal/herdrtranscript"
 	"github.com/yetone/alma/server-go/internal/jsonx"
 	"github.com/yetone/alma/server-go/internal/workspaces"
@@ -754,6 +755,10 @@ type taskRequest struct {
 	// under it from the snapshot's parent_pane_id alone, a remote one
 	// included (bot@telestargate). "" or a pane outside Herdr Core: none.
 	parentPane string
+	// likePane is the chat whose permission mode the new one starts with, so
+	// that work handed on does not stop at prompts the user has lifted. ""
+	// or a mode not known: the agent's own default.
+	likePane string
 	// asleep is openAsleep's noAgent: a tab with only a shell, no folder
 	// check and nothing remembered as opened (its deps have no isDir or
 	// opened).
@@ -1045,11 +1050,22 @@ func withSkipPermissions(agent string, args []string) []string {
 	return append(flags, args...)
 }
 
+// modeLike is pane's permission mode where agent has it, else "".
+func (h *hubSession) modeLike(agent, pane string) string {
+	r := h.s.Runtime
+	if pane == "" || r == nil || r.CoreSource == nil || !isCoreID(pane) || !SupportsPermissionMode(agent) {
+		return ""
+	}
+	return ParsePermissionModeFor(agent, r.CoreSource.PermissionMode(pane))
+}
+
 // startAgent opens an agent in a fresh pane with args; the name herdr knows
 // it by, "" when it typed the command instead.
-func (h *hubSession) startAgent(pane, agent string, args []string) (string, error) {
+func (h *hubSession) startAgent(pane, agent string, args []string, mode string) (string, error) {
 	name := agent + "-" + h.s.randHex()
-	if h.s.skipPermissions(h.ctx) {
+	if mode != "" && !HasExplicitPermissionFlag(agent, args) {
+		args = ApplyPermissionMode(agent, args, mode)
+	} else if h.s.skipPermissions(h.ctx) {
 		args = withSkipPermissions(agent, args)
 	}
 	// Codex 0.172+ runs in a shared app-server daemon unless told not to,
@@ -1067,6 +1083,9 @@ func (h *hubSession) startAgent(pane, agent string, args []string) (string, erro
 		p.Set("pane_id", pane)
 		if len(args) > 0 {
 			p.Set("args", strs(args))
+		}
+		if mode != "" {
+			p.Set("permission_mode", mode)
 		}
 		_, _, err := h.call("agent.start", p, 40_000)
 		if err == nil {
@@ -1341,7 +1360,7 @@ func (h *hubSession) sendTask(req taskRequest) (*taskResult, error) {
 	name := ""
 	if !req.asleep {
 		var err error
-		if name, err = h.startAgent(pane, agent, req.args); err != nil {
+		if name, err = h.startAgent(pane, agent, req.args, h.modeLike(agent, req.likePane)); err != nil {
 			h.dropBlank(pane, err)
 			return nil, err
 		}
@@ -1615,10 +1634,16 @@ func appendAttachmentPaths(task string, as []savedAttachment) string {
 // busyText and blockedText are task.ts's: a chat that can't take work now can
 // still be shown to the user, by the card command (bin/alma `herdr card`).
 func busyText(pane string) string {
+	if cliname.Name != "alma" {
+		return pane + " is in the middle of a turn; wait until it stops, or start another"
+	}
 	return pane + " is in the middle of a turn, so it can't take a task now. To only show the user where it is, run `alma herdr card --pane " + pane + "` (its card, nothing sent); to hand work over, wait until it is free, pick a free chat or open a new one"
 }
 
 func blockedText(pane string) string {
+	if cliname.Name != "alma" {
+		return pane + " is waiting on the user's answer in its chat"
+	}
 	return pane + " is waiting on the user (`alma herdr answer --pane " + pane + "` answers its screen). To only show the user where it is, run `alma herdr card --pane " + pane + "`; to hand work over, pick a free chat or open a new one"
 }
 

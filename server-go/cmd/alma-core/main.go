@@ -1,6 +1,8 @@
 // Command alma-core is the coding-only Alma server: Herdr Core's agents over
 // HTTP and WebSocket on this computer, with leads and swarms, and nothing else.
 //
+// With `lead` or `swarm` first it is the command line those are driven by.
+//
 //	ALMA_PORT      the port (23011)
 //	ALMA_DATA_DIR  where leads, swarms and chat state are kept
 package main
@@ -20,6 +22,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/yetone/alma/server-go/internal/cli"
 	"github.com/yetone/alma/server-go/internal/core"
 )
 
@@ -37,6 +40,12 @@ func main() {
 	port := defaultPort
 	if p, err := strconv.Atoi(os.Getenv("ALMA_PORT")); err == nil && p > 0 {
 		port = p
+	}
+	if cli.Is(os.Args[1:]) {
+		os.Exit(cli.Run(os.Args[1:], cli.Env{
+			Getenv: os.Getenv, Stdin: os.Stdin, Out: os.Stdout, Err: os.Stderr,
+			Base: "http://127.0.0.1:" + strconv.Itoa(port),
+		}))
 	}
 	dir := os.Getenv("ALMA_DATA_DIR")
 	if dir == "" {

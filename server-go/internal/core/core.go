@@ -134,10 +134,10 @@ func (c *Core) Start() {
 	c.rt.Start()
 	home, env := c.o.Runtime.Home, c.o.Runtime.Getenv
 	go func() {
-		off := []string{herdr.SendSkillName, herdr.LegionSkillName, herdr.ComputerUseSkillName}
-		for _, f := range herdr.SyncAgentSkills(true, off, herdr.AgentSkillDirs(home, env)) {
-			log.Printf("[core] skill written: %s", f)
+		if err := installCLI(home, c.o.Port); err != nil {
+			log.Printf("[core] command line: %v", err)
 		}
+		installSkills(home, env)
 		herdrtranscript.SyncPiLiveExtensions(true, home)
 	}()
 	if c.rt.Setup == nil || c.o.Runtime.Session != "" || env("ALMA_HERDR_AUTOSTART") == "0" {

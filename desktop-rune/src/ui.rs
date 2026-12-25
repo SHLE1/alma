@@ -204,7 +204,7 @@ impl Ui {
         let mut s = Sections::default();
         let find = self.search.as_ref().map(|t| t.text.trim().to_lowercase()).unwrap_or_default();
         for p in &self.snap.panes {
-            if !p.parent_pane_id.is_empty() || !find.is_empty() && !p.title().to_lowercase().contains(&find) && !self.project(p).to_lowercase().contains(&find) {
+            if self.snap.panes.iter().any(|q| q.pane_id == p.parent_pane_id) || !find.is_empty() && !p.title().to_lowercase().contains(&find) && !self.project(p).to_lowercase().contains(&find) {
                 continue;
             }
             match p.agent_status {

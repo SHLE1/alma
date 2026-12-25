@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/yetone/alma/server-go/internal/cliname"
 	"github.com/yetone/alma/server-go/internal/jsonx"
 )
 
@@ -67,7 +68,7 @@ func (s *Service) Add(b *jsonx.Object) (*AddResult, error) {
 	}
 	pane := jsonx.TrimJS(str(b.Val("pane")))
 	if pane == "" {
-		return nil, fail(400, "no_pane", "run `alma swarm add` inside a herdr chat (neither HERDR_PANE_ID nor HC_TERMINAL_ID is set)")
+		return nil, fail(400, "no_pane", "run `"+cliname.Name+" swarm add` inside a herdr chat (neither HERDR_PANE_ID nor HC_TERMINAL_ID is set)")
 	}
 	name := lowerName(b.Val("name"))
 	if bad := ValidName(name); bad != "" {
@@ -360,6 +361,7 @@ func (s *Service) startMember(host Host, st *State, j startJob) (o startOutcome)
 		body.Set("agent", j.agent)
 	}
 	body.Set("title", m.Name)
+	underAdder(st, m, body)
 	if args := MemberArgs(j.agent, j.model, false); len(args) > 0 {
 		body.Set("args", stringsAny(args))
 	}
@@ -396,6 +398,15 @@ type WaitResult struct {
 	Text     string `json:"text"`
 	Last     any    `json:"last"`
 	TimedOut bool   `json:"timedOut"`
+}
+
+// underAdder starts m's chat as a child of its adder's, allowed what the
+// adder's is.
+func underAdder(st *State, m *Member, body *jsonx.Object) {
+	if a := st.Members.Get(m.Parent); a != nil && a.PaneID != "" {
+		body.Set("parent_pane", a.PaneID)
+		body.Set("like_pane", a.PaneID)
+	}
 }
 
 // Wait is `alma swarm wait`: until a post (one naming the caller, unless
@@ -506,7 +517,7 @@ func (s *Service) PostText(b *jsonx.Object) (*PostOf, error) {
 	}
 	channel := strings.ToLower(trimHash(jsonx.TrimJS(str(b.Val("channel")))))
 	if channel != "" && channel != Main && !openChannel(st, channel) {
-		return nil, fail(404, "no_channel", "no channel #"+channel+"; `alma swarm channel create "+channel+"`")
+		return nil, fail(404, "no_channel", "no channel #"+channel+"; `"+cliname.Name+" swarm channel create "+channel+"`")
 	}
 	return &PostOf{s.append(st, from, text, channel, "")}, nil
 }

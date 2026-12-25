@@ -700,6 +700,7 @@ func (s *Service) startTask(h *hubSession, b *jsonx.Object, followTask *string) 
 		callerWorkspace: callerWorkspace,
 		callerPane:      callerPane,
 		parentPane:      normalizePaneRef(trimmedStr(b.Val("parent_pane"))),
+		likePane:        normalizePaneRef(trimmedStr(b.Val("like_pane"))),
 	})
 	if err != nil {
 		return nil, nil, err
