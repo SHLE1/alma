@@ -8,7 +8,7 @@ use rune::{FileDialogOptions, GridRow, Key, KeyEvent, TextEdit, Tx};
 use serde_json::{Value, json};
 
 use crate::ansi;
-use crate::chat::{Chat, Load};
+use crate::chat::{Chat, Load, Turn};
 use crate::link::{self, Link, Watch};
 use crate::model::{AgentStatus, Archived, Changes, Child, Pane, Prompt, Snapshot, Workspace, read, read_list};
 use crate::net::{Failed, enc};
@@ -138,6 +138,14 @@ pub struct Fresh {
     pub busy: bool,
 }
 
+/// A session on its way: shown before herdr lists it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Starting {
+    pub agent: String,
+    pub project: String,
+    pub title: String,
+}
+
 #[derive(Default)]
 pub struct Ui {
     pub link: Option<Link>,
@@ -161,6 +169,7 @@ pub struct Ui {
     pub drafts: HashMap<String, TextEdit>,
     pub search: Option<TextEdit>,
     pub fresh: Fresh,
+    pub starting: Option<Starting>,
     pub menu: Option<Menu>,
     pub show_working: bool,
     pub show_done: bool,
@@ -195,6 +204,40 @@ impl Ui {
 
     pub fn current(&self) -> Option<&Pane> {
         self.pane(&self.sel).filter(|_| matches!(self.place, Place::Chat | Place::Term))
+    }
+
+    /// The agent the composer writes to.
+    pub fn agent(&self) -> &str {
+        match (&self.starting, self.place) {
+            (_, Place::New) => &self.fresh.agent,
+            (Some(n), _) => &n.agent,
+            _ => self.current().map_or("", |p| p.kind()),
+        }
+    }
+
+    pub fn mode(&self) -> Permission {
+        if self.place == Place::New || self.starting.is_some() { self.fresh.mode } else { self.current().map(Permission::of).unwrap_or_default() }
+    }
+
+    /// The turn that runs on screen, if one does.
+    pub fn turn(&self) -> Option<Turn> {
+        /// How long a message may take to set an agent to work.
+        const TAKE: f64 = 20_000.0;
+        let status = self.current().map(|p| p.agent_status);
+        let sent = self.starting.is_some() || self.chat.sent.iter().any(|s| self.now() - s.at < TAKE);
+        let on = match status {
+            Some(AgentStatus::Working) => true,
+            Some(AgentStatus::Blocked) => false,
+            _ => sent && self.prompt.is_none(),
+        };
+        (on && self.place == Place::Chat).then(|| self.chat.turn())
+    }
+
+    /// herdr lists the session that was started: it speaks for itself.
+    fn settled(&mut self) {
+        if self.current().is_some_and(|p| !p.kind().is_empty()) {
+            self.starting = None;
+        }
     }
 
     pub fn workspace(&self, id: &str) -> Option<&Workspace> {
@@ -249,6 +292,8 @@ impl Ui {
                 continue;
             }
             match p.agent_status {
+                // A session's shell, before its agent is up in it.
+                _ if p.kind().is_empty() && self.starting.is_some() => {}
                 _ if p.kind().is_empty() => s.shells.push(p),
                 AgentStatus::Working if !self.pinned(p) => s.working.push(p),
                 _ => s.active.push(p),
@@ -350,6 +395,19 @@ impl Ui {
                 self.load_archive();
                 false
             }
+            // A first message held back while the agent asked something.
+            Some("prompt_unsent") => {
+                let of = |k: &str| v.get(k).and_then(Value::as_str).unwrap_or_default();
+                self.unsent(of("pane_id"), of("text").to_owned());
+                if of("reason") == "agent_gone" {
+                    self.give_back(NEW, of("text").to_owned());
+                    if self.sel == of("pane_id") {
+                        self.starting = None;
+                        self.go(Place::New, tx);
+                    }
+                }
+                true
+            }
             Some("lead_changed") => {
                 self.load_children();
                 false
@@ -392,7 +450,11 @@ impl Ui {
         if self.workspace(&self.fresh.workspace).is_none() {
             self.fresh.workspace = self.snap.workspaces.first().map(|w| w.workspace_id.clone()).unwrap_or_default();
         }
+        self.settled();
         let after = self.pane(&self.sel).map(|p| (p.agent_status, p.blocked_kind.clone()));
+        if self.starting.is_some() {
+            return true;
+        }
         if after.is_none() && matches!(self.place, Place::Chat | Place::Term) {
             self.leave();
             self.place = Place::New;
@@ -503,6 +565,7 @@ impl Ui {
         self.menu = None;
         self.error.clear();
         self.loading_older = false;
+        self.starting = None;
         self.term = Term::default();
     }
 

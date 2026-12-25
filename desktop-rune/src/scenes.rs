@@ -14,6 +14,7 @@ use crate::ui::{Diff, FileText, Menu, Node, Online, Panel, Permission, Place, TE
 
 pub const ALL: &[(&str, fn(&mut Ui))] = &[
     ("chat", chat),
+    ("busy", busy),
     ("work-open", work_open),
     ("terminal", terminal),
     ("suggestion", suggestion),
@@ -106,6 +107,18 @@ fn chat(s: &mut Ui) {
         "options": [{"number": "1", "label": "Yes"}, {"number": "2", "label": "Yes, and don't ask again for go test commands"}, {"number": "3", "label": "No"}],
         "context": {"title": "Bash command", "command": "go test ./internal/relay -run Reconnect"},
     }));
+}
+
+fn busy(s: &mut Ui) {
+    open(
+        s,
+        "6",
+        json!([
+            {"id": "u", "kind": "user", "text": "这个仓库是做什么的？", "time": "2026-12-25T00:53:08.000Z"},
+            tool("t1", "Read", "README.md", "# relay"),
+        ]),
+    );
+    s.chat.set_live("m".into(), "一个中继服务：手机和电脑都连它，它在两边之间转发消息。\n\n- `cmd/relay` 是入口\n- `internal/relay` 管".into());
 }
 
 fn work_open(s: &mut Ui) {

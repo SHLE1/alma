@@ -169,6 +169,21 @@ pub struct Item {
     pub streaming: bool,
     /// Set on what a slash command was given or printed.
     pub command: String,
+    /// When, as the transcript has it: ISO 8601, UTC.
+    pub time: String,
+}
+
+impl Item {
+    /// `time` in milliseconds since the epoch.
+    pub fn at(&self) -> Option<f64> {
+        let n = |r: std::ops::Range<usize>| self.time.get(r)?.parse::<i64>().ok();
+        let (y, m, d) = (n(0..4)?, n(5..7)?, n(8..10)?);
+        // Days since the epoch, in years that start in March.
+        let y = if m <= 2 { y - 1 } else { y };
+        let days = 365 * y + y.div_euclid(4) - y.div_euclid(100) + y.div_euclid(400) + (153 * ((m + 9) % 12) + 2) / 5 + d - 1 - 719_468;
+        let secs = ((days * 24 + n(11..13)?) * 60 + n(14..16)?) * 60 + n(17..19)?;
+        Some((secs * 1000 + n(20..23).unwrap_or(0)) as f64)
+    }
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
