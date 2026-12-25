@@ -12,7 +12,7 @@ pub fn bar(s: &Ui, t: &'static Theme) -> Option<El> {
     let n = s.hits().len();
     let count = if s.sought().is_empty() { String::new() } else { format!("{}/{n}", if n == 0 { 0 } else { f.at + 1 }) };
     Some(
-        row()
+        super::floating(t, row(), 12.0)
             .key("find-bar")
             .anchored("chat", Side::Top, Align::End, -52.0)
             .raise()
@@ -23,10 +23,7 @@ pub fn bar(s: &Ui, t: &'static Theme) -> Option<El> {
             .pr(6.0)
             .gap(2.0)
             .center_y()
-            .radius(10.0)
-            .fill(t.card)
-            .border(1.0, t.line)
-            .shadow(6.0, 18.0, rune::Color { a: 0.14, ..rune::Color::srgb(0) })
+            .transition(super::rise(6.0))
             .child(
                 text_input(&f.text, BODY)
                     .key("find-text")

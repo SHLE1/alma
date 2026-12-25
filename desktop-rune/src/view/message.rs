@@ -58,24 +58,21 @@ fn small(t: &'static Theme, key: &'static str, i: &'static rune::Icon, name: &'s
 
 /// A question over the whole window, and its buttons.
 fn dialog(t: &'static Theme, key: &'static str, title: &str, close: fn(&mut Ui)) -> El {
-    col()
+    super::floating(t, col(), 18.0)
         .key(key)
-        .w(420.0)
+        .w(400.0)
         .px(20.0)
-        .py(18.0)
+        .py(20.0)
         .gap(8.0)
-        .radius(16.0)
-        .fill(t.card)
-        .border(1.0, t.line)
-        .shadow(12.0, 40.0, rune::Color { a: 0.2, ..rune::Color::srgb(0) })
+        .transition(super::rise(10.0))
         .role("dialog")
         .label(title.to_owned())
         .modal(true, close)
-        .child(text(title.to_owned()).font(STRONG).color(t.fg))
+        .child(text(title.to_owned()).font(TITLE).color(t.fg))
 }
 
-fn over(body: El) -> El {
-    row().key("dialog-over").absolute(0.0, 0.0).w_full().h_full().center().raise().fill(rune::Color { a: 0.28, ..rune::Color::srgb(0) }).child(body)
+fn over(t: &'static Theme, body: El) -> El {
+    row().key("dialog-over").absolute(0.0, 0.0).w_full().h_full().center().raise().fill(rune::Color { a: if t.dark { 0.5 } else { 0.24 }, ..rune::Color::srgb(0) }).child(body)
 }
 
 pub fn delete_dialog(s: &Ui, t: &'static Theme) -> Option<El> {
@@ -90,7 +87,7 @@ pub fn delete_dialog(s: &Ui, t: &'static Theme) -> Option<El> {
         .justify_end()
         .child(button(t, "cancel", "取消", false).on_press(close))
         .child(button(t, "delete", "删除", true).autofocus().on_press(|s: &mut Ui, tx: &mut Tx| s.delete(tx)));
-    Some(over(dialog(t, "delete-dialog", "删除这个会话？", close).child(text(p.title().to_owned()).font(BODY).color(t.sub).truncate()).child(bar)))
+    Some(over(t, dialog(t, "delete-dialog", "删除这个会话？", close).child(text(p.title().to_owned()).font(BODY.lh(20.0)).color(t.sub).truncate()).child(bar)))
 }
 
 pub fn rewind_dialog(s: &Ui, t: &'static Theme) -> Option<El> {
@@ -108,5 +105,5 @@ pub fn rewind_dialog(s: &Ui, t: &'static Theme) -> Option<El> {
         .child(button(t, "cancel", "取消", false).disabled(*busy).on_press(Ui::close_rewind))
         .child(button(t, "with-code", "连同代码", false).disabled(*busy || code.is_none()).opacity(if code.is_some() { 1.0 } else { 0.4 }).on_press(|s: &mut Ui| s.rewind(true)))
         .child(button(t, "chat-only", if *busy { "回退中" } else { "只回退对话" }, true).disabled(*busy).autofocus().on_press(|s: &mut Ui| s.rewind(false)));
-    Some(over(body.child(bar)))
+    Some(over(t, body.child(bar)))
 }

@@ -15,15 +15,12 @@ pub fn view(s: &Ui, t: &'static Theme) -> Option<El> {
     let at = s.complete.at.min(all.len() - 1);
     let list = col().w_full().px(5.0).children(all.iter().enumerate().map(|(i, c)| line(t, i, c, i == at)));
     Some(
-        col()
+        super::floating(t, col(), 12.0)
             .key("choices")
             .anchored_fit("box", Side::Top, Align::Start, 6.0)
             .w_full()
             .py(5.0)
-            .radius(12.0)
-            .fill(t.card)
-            .border(1.0, t.line)
-            .shadow(8.0, 24.0, rune::Color { a: 0.16, ..rune::Color::srgb(0) })
+            .transition(super::rise(6.0))
             .role("listbox")
             .raise()
             .child(col().key("choice-list").w_full().max_h(306.0).min_h(0.0).shrink().scroll(ScrollSpec::default()).child(list)),

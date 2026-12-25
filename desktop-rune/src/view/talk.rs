@@ -2,18 +2,19 @@
 
 use std::borrow::Cow;
 
-use rune::{Align, Cx, Cycle, El, GrowthSpec, ScrollSpec, Side, SurfaceFit, Tx, col, el, icon, row, text};
+use rune::{Align, Cx, El, GrowthSpec, ScrollSpec, Side, SurfaceFit, Tx, col, el, icon, row, text};
 use rune::text::TextHighlight;
+use rune::tok::TextStyle;
 use rune_kit_core::markdown::Highlight;
 use rune_kit_core::{Markdown, MarkdownStyle};
 
-use super::{button, message};
+use super::{Pad, button, message};
 use crate::chat::{Body, Chat, Load, Row, Step, Turn};
 use crate::icons;
 use crate::theme::*;
 use crate::ui::{Place, SIDE, Ui, matches};
 
-const WIDTH: f32 = 760.0;
+const WIDTH: f32 = 720.0;
 const SAME: f32 = 16.0;
 
 /// The room between two rows, held by the lower one: what the person said
@@ -61,18 +62,16 @@ pub fn view(s: &Ui, t: &'static Theme) -> El {
         )
         .virtual_rows_version((&c.pane, c.rev, s.pictures_in(), message::version(s), s.find.as_ref().map(|f| (s.sought().to_owned(), f.at))));
     let turn = s.turn().map(|n| row().key("turn").w_full().px(24.0).pt(20.0).justify_center().child(col().grow(1.0).shrink().max_w(WIDTH).child(busy(t, n, s.now()))));
-    let area = area.pt(20.0).pb(18.0).scroll(ScrollSpec::stick_bottom()).on_scroll_tail_gap(200.0, |s: &mut Ui, away| s.away = away).child(list).children(turn);
+    let area = area.pt(20.0).pb(18.0).scroll(ScrollSpec::stick_bottom()).scroll_edge_fade(24.0).on_scroll_tail_gap(200.0, |s: &mut Ui, away| s.away = away).child(list).children(turn);
     let down = s.away.then(|| {
-            row()
+            super::floating(t, row(), 16.0)
                 .key("to-end")
                 .anchored("chat", Side::Bottom, Align::Center, -42.0)
                 .raise()
                 .size(32.0, 32.0)
-                .radius(16.0)
                 .center()
-                .fill(t.card)
-                .border(1.0, t.line)
-                .hover(t.hover)
+                .press_scale(0.94)
+                .transition(super::rise(6.0))
                 .label("回到底部")
                 .child(icon(&icons::DOWN, 14.0).color(t.sub))
                 .on_press(|_: &mut Ui, tx: &mut Tx| tx.scroll_to_bottom("chat"))
@@ -92,7 +91,7 @@ pub fn quote(s: &Ui, cx: &Cx<Ui>, t: &'static Theme) -> Option<El> {
     let y = if first[1] - SIZE.1 - 6.0 >= top { first[1] - SIZE.1 - 6.0 } else { (last[1] + last[3] + 6.0).min(end - SIZE.1) };
     let x = (first[0] + first[2] / 2.0 - SIZE.0 / 2.0).max(left + 8.0);
     Some(
-        row()
+        super::floating(t, row(), 9.0)
             .key("quote")
             .keeps_text_selection()
             .raise()
@@ -100,10 +99,7 @@ pub fn quote(s: &Ui, cx: &Cx<Ui>, t: &'static Theme) -> Option<El> {
             .size(SIZE.0, SIZE.1)
             .gap(6.0)
             .center()
-            .radius(8.0)
-            .fill(t.card)
-            .border(1.0, t.line)
-            .hover(t.hover)
+            .press_scale(0.96)
             .child(icon(&icons::QUOTE, 14.0).color(t.sub))
             .child(text("引用").font(SMALL).color(t.fg))
             .on_press(Ui::quote),
@@ -131,20 +127,19 @@ pub fn aside(s: &Ui, c: &Chat, t: &'static Theme) -> El {
 
 /// That the agent is at it, and for how long.
 fn busy(t: &'static Theme, n: Turn, now: f64) -> El {
-    const BEAT: Cycle = Cycle { period: 1.2, phase: 0.0, stops: &[(0.0, 0.3), (0.3, 1.0), (0.6, 0.3), (1.0, 0.3)], still: 0.7, fps: 8.0 };
-    let dot = |i: u8| el().size(4.0, 4.0).radius(2.0).fill(t.mute).cycle(Cycle { phase: f32::from(i) / 6.0, ..BEAT });
     let secs = if n.since > 0.0 { ((now - n.since) / 1000.0).max(0.0) as u64 } else { 0 };
     let took = match (secs / 60, secs % 60) {
         (0, 0) => String::new(),
-        (0, s) => format!(" {s} 秒"),
-        (m, s) => format!(" {m} 分 {s} 秒"),
+        (0, s) => format!("{s} 秒"),
+        (m, s) => format!("{m} 分 {s} 秒"),
     };
     row()
         .h(22.0)
         .gap(10.0)
         .center_y()
-        .child(row().gap(3.0).center_y().children((0..3).map(dot)))
-        .child(text(format!("{}{took}", if n.thinking { "思考中" } else { "工作中" })).font(BODY).color(t.mute))
+        .child(super::alive(t.warm, 14.0))
+        .child(text(if n.thinking { "思考中" } else { "工作中" }).font(BODY).color(t.sub))
+        .child(text(took).font(TextStyle { features: "'tnum' 1", ..BODY }).color(t.mute))
 }
 
 /// A conversation's outline: a question, an answer.
@@ -166,13 +161,13 @@ fn older(t: &'static Theme) -> El {
 fn line(s: &Ui, t: &'static Theme, r: &Row, aside: bool) -> El {
     match &r.body {
         Body::User { text: said, images, notes } => {
-            let mut b = col().self_end().max_w(560.0).px(14.0).py(10.0).gap(6.0).radius(16.0).fill(t.fill);
+            let mut b = col().self_end().max_w(560.0).px(16.0).py(10.0).gap(6.0).radius(18.0).continuous_corners().fill(t.fill);
             if !said.is_empty() {
                 let marks = marks(s, r, aside).into_iter().filter_map(|(at, now)| {
                     let h = TextHighlight::new(at.first()?.clone(), t.select);
                     Some(if now { h.ring(t.sub, 1.0).key("find-now") } else { h })
                 });
-                b = b.child(text(said.as_str()).font(PROSE.lh(22.0)).color(t.fg).wrap().selectable(true).text_highlights(marks));
+                b = b.child(text(said.as_str()).font(PROSE.lh(24.0)).color(t.fg).wrap().selectable(true).text_highlights(marks));
             }
             if !images.is_empty() {
                 b = b.child(row().gap(8.0).flex_wrap().children(images.iter().map(|u| picture(s, t, u))));
@@ -228,51 +223,100 @@ pub fn prose(t: &Theme) -> MarkdownStyle {
     MarkdownStyle::neutral(t.dark)
         .text(t.fg)
         .muted(t.mute)
-        .link(t.fg)
-        .link_underline(t.mute)
+        .link(t.blue)
         .body_font(PROSE)
         .code_block_font(CODE)
-        .code_block(t.code, t.code)
-        .inline_code_bg(t.fill)
+        .code_block(t.code, t.line)
+        .code_block_radius(10.0)
+        .inline_code_bg(t.inline_bg)
+        .inline_code_text(t.inline)
+        .inline_code_font(0.9, 450.0)
+        .heading_font(1, TextStyle::new(20.0, 600.0).lh(28.0))
+        .heading_font(2, TextStyle::new(17.0, 600.0).lh(26.0))
+        .heading_font(3, TextStyle::new(15.0, 600.0).lh(24.0))
+        .heading_margin(1, 28.0, 8.0)
+        .heading_margin(2, 26.0, 6.0)
+        .heading_margin(3, 22.0, 4.0)
         .selection(t.select)
 }
 
-fn fold(t: &'static Theme, name: &str, open: bool, c: rune::Color) -> El {
-    row().w_full().gap(8.0).center_y().py(2.0).max_w(WIDTH).child(text(name).font(BODY).color(c).shrink().truncate()).child(icon(if open { &icons::DOWN } else { &icons::RIGHT }, 12.0).color(t.mute))
+fn chevron(t: &'static Theme, open: bool) -> El {
+    icon(&icons::RIGHT, 12.0).icon_rotation(if open { std::f32::consts::FRAC_PI_2 } else { 0.0 }).color(t.mute)
 }
 
+/// The work between two answers: what it was done with, how much of it, and
+/// the steps when opened.
 fn work(s: &Ui, t: &'static Theme, key: &str, line: &str, running: bool, steps: &[Step], aside: bool) -> El {
     let open = s.talk(aside).open.contains(key);
     let k = key.to_owned();
     // While it runs, what it is on now says more than how much it has done.
-    let now = steps.last().filter(|_| running && !open).map(|l| format!("{} {}", l.name, l.what.lines().next().unwrap_or_default()));
-    let mut e = col().w_full().gap(4.0).child(fold(t, now.as_deref().unwrap_or(line), open, t.mute).key("head").on_press(move |s: &mut Ui| s.toggle_row(aside, &k)));
+    let now = steps.last().filter(|_| running && !open).map(|l| format!("{} {}", l.name, near(s, l.what.lines().next().unwrap_or_default())));
+    let mut kinds: Vec<&'static rune::Icon> = Vec::new();
+    for i in steps.iter().map(|p| icons::step(&p.name)) {
+        if kinds.len() < 3 && !kinds.iter().any(|k| std::ptr::eq(*k, i)) {
+            kinds.push(i);
+        }
+    }
+    let head = row()
+        .key("head")
+        .self_start()
+        .max_w(WIDTH)
+        .h(28.0)
+        .ml(-8.0)
+        .px(8.0)
+        .gap(8.0)
+        .center_y()
+        .radius(8.0)
+        .hover(t.hover)
+        .child(row().gap(5.0).center_y().children(kinds.into_iter().map(|i| icon(i, 14.0).color(t.mute))))
+        .child(text(now.as_deref().unwrap_or(line)).font(super::TextStyleExt::regular(13.0)).color(t.sub).shrink().truncate())
+        .child(chevron(t, open))
+        .on_press(move |s: &mut Ui| s.toggle_row(aside, &k));
+    let mut e = col().w_full().gap(6.0).child(head);
     if open {
-        e = e.child(col().w_full().pl(12.0).gap(2.0).children(steps.iter().map(|p| step(s, t, p, aside))));
+        e = e.child(col().w_full().p2(4.0, 4.0).radius(12.0).continuous_corners().fill(t.tray).border(1.0, t.line).children(steps.iter().map(|p| step(s, t, p, aside))));
     }
     e
+}
+
+/// A path as seen from the session's folder.
+fn near<'a>(s: &Ui, path: &'a str) -> &'a str {
+    s.current().and_then(|p| path.strip_prefix(p.cwd.as_str())?.strip_prefix('/')).unwrap_or(path)
 }
 
 fn step(s: &Ui, t: &'static Theme, p: &Step, aside: bool) -> El {
     let open = s.talk(aside).open.contains(&p.key);
     let k = p.key.clone();
     let first = p.what.lines().next().unwrap_or_default();
-    let color = if p.failed { t.red } else { t.mute };
-    let head = fold(t, &format!("{} {first}", p.name), open, color).key(p.key.clone());
+    let ink = if p.failed { t.red } else { t.mute };
+    let head = row()
+        .key(p.key.clone())
+        .w_full()
+        .h(30.0)
+        .px(8.0)
+        .gap(8.0)
+        .center_y()
+        .radius(8.0)
+        .hover(t.hover)
+        .child(icon(icons::step(&p.name), 14.0).color(ink))
+        .child(text(p.name.as_str()).font(super::TextStyleExt::medium(13.0)).color(if p.failed { t.red } else { t.sub }))
+        .child(text(near(s, first)).font(CODE).color(ink).grow(1.0).shrink().truncate())
+        .child(chevron(t, open));
     // A subagent has more to show than its answer; one of its own has no page.
     if !p.agent.is_empty() && !aside {
         let (id, name) = (p.agent.clone(), first.to_owned());
         return head.on_press(move |s: &mut Ui| s.open_helper(&id, &name));
     }
     let head = head.on_press(move |s: &mut Ui| s.toggle_row(aside, &k));
-    let mut e = col().w_full().gap(4.0).child(head);
+    let mut e = col().w_full().child(head);
+    let inside = |body: El| row().w_full().px(4.0).pt(2.0).pb(6.0).child(body);
     if open && !p.diff.is_empty() {
-        e = e.child(super::diff::view(t, first, &p.diff, None));
+        e = e.child(inside(super::diff::view(t, first, &p.diff, None)));
     }
     if open && (p.diff.is_empty() || p.failed) {
         let whole = if p.what.lines().count() > 1 { format!("{}\n\n{}", p.what, p.detail) } else { p.detail.clone() };
         if !whole.trim().is_empty() {
-            e = e.child(col().w_full().px(12.0).py(10.0).radius(8.0).fill(t.code).child(text(whole).font(CODE).color(t.sub).wrap().selectable(true)));
+            e = e.child(inside(col().w_full().px(12.0).py(10.0).radius(8.0).fill(t.code).border(1.0, t.line).child(text(whole).font(CODE).color(t.sub).wrap().selectable(true))));
         }
     }
     e

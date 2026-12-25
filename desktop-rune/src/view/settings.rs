@@ -1,10 +1,10 @@
 //! Settings: T3 Code's shape, its pages down the side and rows of a name and
 //! its control. Only what there is to see or do.
 
-use rune::{Align, El, Icon, ScrollSpec, Side, Tx, col, el, icon, row, text, text_input};
+use rune::{Align, Color, El, Icon, ScrollSpec, Side, Tx, col, el, icon, row, text, text_input};
 
 use super::side::WIDTH;
-use super::{BAR, TextStyleExt, button, menu, side_button, tool};
+use super::{BAR, HEAD, TextStyleExt, button, menu, side_button, tool};
 use crate::agents::{effort_name, model_name};
 use crate::icons;
 use crate::model::{Workspace, agent_name};
@@ -26,11 +26,11 @@ const AGENTS: &[&str] = &["claude", "codex", "pi", "opencode", "amp", "agy", "om
 /// The settings' pages, where the sessions are otherwise.
 pub fn nav(s: &Ui, t: &'static Theme, lead: f32) -> El {
     let line = |key: &'static str, i: &'static Icon, name: &'static str| {
-        row().key(key).w_full().h(32.0).px(8.0).gap(8.0).center_y().radius(6.0).child(icon(i, 16.0).color(t.sub)).child(text(name).font(BODY).color(t.fg))
+        row().key(key).w_full().h(34.0).px(10.0).gap(10.0).center_y().radius(9.0).child(icon(i, 16.0).color(t.sub)).child(text(name).font(BODY).color(t.fg))
     };
     let pages = PAGES.iter().map(|(p, name, i)| {
         let e = line(name, i, name).role("tab");
-        let e = if s.set.page == *p { e.fill(t.row) } else { e.hover(t.hover) };
+        let e = if s.set.page == *p { super::raised(t, e, 9.0) } else { e.hover(t.hover).press(t.row) };
         e.on_press(|s: &mut Ui| s.turn_to(*p))
     });
     col()
@@ -38,7 +38,7 @@ pub fn nav(s: &Ui, t: &'static Theme, lead: f32) -> El {
         .w(WIDTH)
         .h_full()
         .px(8.0)
-        .pb(8.0)
+        .pb(10.0)
         .child(
             row().h(BAR).w_full().center_y().justify_end().pl(lead).window_drag().child(tool(t, "hide-side", &icons::SIDE, "收起侧栏", false).on_press(|s: &mut Ui| s.hide_side = true)),
         )
@@ -49,7 +49,7 @@ pub fn nav(s: &Ui, t: &'static Theme, lead: f32) -> El {
 
 pub fn view(s: &Ui, t: &'static Theme, lead: f32) -> El {
     let name = PAGES.iter().find(|p| p.0 == s.set.page).map_or("", |p| p.1);
-    let body = col().w_full().max_w(640.0).gap(28.0).children(super::composer::error(s, t)).children(match s.set.page {
+    let body = col().w_full().max_w(640.0).gap(32.0).children(super::composer::error(s, t)).children(match s.set.page {
         Page::General => general(s, t),
         Page::Agents => agents(s, t),
         Page::Keys => vec![group(t, "", COMMANDS.iter().map(|c| key(s, t, c.0, c.2)))],
@@ -58,26 +58,26 @@ pub fn view(s: &Ui, t: &'static Theme, lead: f32) -> El {
     });
     // A page of its own scrolls from its own top.
     col()
-        .child(row().w_full().h(BAR).pl(if lead > 0.0 { lead + 12.0 } else { 20.0 }).gap(8.0).center_y().window_drag().children(side_button(s, t)).child(text(name).font(STRONG).color(t.fg)))
-        .child(col().key(format!("settings-{name}")).w_full().grow(1.0).min_h(0.0).px(20.0).pt(8.0).pb(40.0).items_center().scroll(ScrollSpec::default()).child(body))
+        .child(row().w_full().h(HEAD).pl(if lead > 0.0 { lead + 10.0 } else { 16.0 }).gap(8.0).center_y().window_drag().children(side_button(s, t)).child(text(name).font(STRONG).color(t.fg)))
+        .child(col().key(format!("settings-{name}")).w_full().grow(1.0).min_h(0.0).px(20.0).pt(20.0).pb(48.0).items_center().scroll(ScrollSpec::default()).scroll_edge_fade(24.0).child(body))
 }
 
 // Parts.
 
 fn group(t: &'static Theme, name: &str, rows: impl IntoIterator<Item = El>) -> El {
-    let mut card = col().w_full().radius(12.0).border(1.0, t.line).fill(t.card);
+    let mut card = super::raised(t, col(), 14.0).w_full().fill(t.tray);
     for (i, r) in rows.into_iter().enumerate() {
         if i > 0 {
-            card = card.child(row().w_full().px(14.0).child(el().w_full().h(1.0).fill(t.line)));
+            card = card.child(row().w_full().px(16.0).child(el().w_full().h(1.0).fill(t.line)));
         }
         card = card.child(r);
     }
-    let e = col().w_full().gap(8.0);
-    if name.is_empty() { e.child(card) } else { e.child(row().px(2.0).child(text(name).font(LABEL).color(t.mute))).child(card) }
+    let e = col().w_full().gap(10.0);
+    if name.is_empty() { e.child(card) } else { e.child(row().px(4.0).child(text(name).font(TITLE).color(t.fg))).child(card) }
 }
 
 fn line(t: &'static Theme, name: &str) -> El {
-    row().w_full().min_h(48.0).px(14.0).gap(12.0).center_y().child(text(name).font(BODY).color(t.fg).grow(1.0).truncate())
+    row().w_full().min_h(52.0).px(16.0).gap(12.0).center_y().child(text(name).font(BODY).color(t.fg).grow(1.0).truncate())
 }
 
 fn word(t: &'static Theme, s: impl Into<String>) -> El {
@@ -98,9 +98,10 @@ fn select<V: Clone + PartialEq + 'static>(s: &Ui, t: &'static Theme, key: String
         .gap(6.0)
         .center_y()
         .radius(8.0)
-        .border(1.0, t.line)
-        .hover(t.hover)
-        .press(t.hover)
+        .continuous_corners()
+        .fill(t.fill)
+        .hover(t.row)
+        .press(t.row)
         .role("combobox")
         .label(format!("{label}，{shown}"))
         .child(text(shown).font(TextStyleExt::regular(13.0)).color(t.fg).truncate())
@@ -123,7 +124,7 @@ fn select<V: Clone + PartialEq + 'static>(s: &Ui, t: &'static Theme, key: String
             .press(t.hover)
             .role("option")
             .child(text(name).font(TextStyleExt::regular(13.0)).color(t.fg).grow(1.0).truncate());
-        let e = if on { e.child(icon(&icons::CHECK, 14.0).color(t.sub)) } else { e };
+        let e = if on { e.child(icon(&icons::CHECK, 14.0).color(t.blue)) } else { e };
         e.on_press(move |s: &mut Ui| pick(s, &v))
     });
     let list = col().key("options").w_full().max_h(320.0).scroll(ScrollSpec::default()).children(rows);
@@ -131,9 +132,9 @@ fn select<V: Clone + PartialEq + 'static>(s: &Ui, t: &'static Theme, key: String
 }
 
 fn switch(t: &'static Theme, on: bool) -> El {
-    let e = row().size(34.0, 20.0).px(2.0).center_y().radius(10.0);
-    let knob = el().size(16.0, 16.0).radius(8.0);
-    if on { e.fill(t.accent).justify_end().child(knob.fill(t.on_accent)) } else { e.fill(t.line).child(knob.fill(if t.dark { t.mute } else { t.card })) }
+    let e = row().size(36.0, 22.0).px(2.0).center_y().radius(11.0);
+    let knob = el().size(18.0, 18.0).radius(9.0).fill(Color::WHITE).shadow(1.0, 2.0, Color { a: 0.25, ..Color::srgb(0) });
+    if on { e.fill(t.accent).justify_end().child(knob) } else { e.fill(t.edge).child(knob) }
 }
 
 /// A whole row that turns something on or off.
@@ -203,11 +204,11 @@ fn agents(s: &Ui, t: &'static Theme) -> Vec<El> {
         let mut r = row()
             .key(format!("agent-{a}"))
             .w_full()
-            .min_h(48.0)
-            .px(14.0)
+            .min_h(52.0)
+            .px(16.0)
             .gap(12.0)
             .center_y()
-            .child(icon(icons::agent(a), 18.0).color(t.sub))
+            .child(if have(a) { icons::logo(t, a, 20.0) } else { icons::quiet(t, a, 20.0) })
             .child(text(agent_name(a)).font(BODY).color(t.fg).grow(1.0).truncate());
         if have(a) {
             here.push(r.children(models(s, t, a)));

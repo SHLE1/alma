@@ -36,7 +36,7 @@ pub fn spans(s: &Ui, t: &'static Theme) -> Option<El> {
     let pick = |span: Span, at: f64| {
         let e = row().key(format!("span-{}", span.of)).w_full().h(32.0).px(10.0).gap(12.0).center_y().radius(8.0).hover(t.hover).press(t.hover).role("menuitemradio");
         let e = e.child(text(span.name()).font(TextStyleExt::regular(13.0)).color(t.fg).grow(1.0).shrink().truncate());
-        let e = if span == s.git.span { e.child(icon(&icons::CHECK, 14.0).color(t.sub)) } else { e };
+        let e = if span == s.git.span { e.child(icon(&icons::CHECK, 14.0).color(t.blue)) } else { e };
         let e = if at > 0.0 { e.child(text(clock::said(at as i64, now)).font(SMALL).color(t.mute)) } else { e };
         e.on_press(move |s: &mut Ui| s.pick_span(span.clone()))
     };

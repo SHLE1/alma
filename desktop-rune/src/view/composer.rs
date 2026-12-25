@@ -2,9 +2,10 @@
 
 use std::borrow::Cow;
 
-use rune::{Align, El, Icon, Side, SurfaceFit, Tx, col, el, icon, row, text, text_input};
+use rune::{Align, El, ScrollSpec, Icon, Side, SurfaceFit, Tx, col, el, icon, row, text, text_input};
 
-use super::{item, menu, toggle_menu};
+use super::{Pad, agent_item, item, menu, toggle_menu};
+use crate::chat::{Body, Step};
 use crate::icons;
 use crate::model::{AgentStatus, Prompt, agent_name};
 use crate::notes::Note;
@@ -23,21 +24,26 @@ pub fn error(s: &Ui, t: &'static Theme) -> Option<El> {
         row()
             .key("error")
             .w_full()
-            .px(14.0)
-            .py(8.0)
-            .gap(8.0)
+            .pl(14.0)
+            .pr(8.0)
+            .py(9.0)
+            .gap(10.0)
             .radius(12.0)
-            .border(1.0, t.line)
-            .child(text(s.error.as_str()).font(BODY.lh(20.0)).color(t.red).grow(1.0).shrink().wrap().selectable(true))
+            .fill(t.removed)
+            .transition(super::rise(6.0))
+            .child(row().h(20.0).center_y().child(icon(&icons::WARN, 16.0).color(t.red)))
+            .child(text(s.error.as_str()).font(BODY.lh(20.0)).color(t.fg).grow(1.0).shrink().wrap().selectable(true))
             .child(row().key("dismiss").size(20.0, 20.0).center().radius(6.0).hover(t.hover).label("关闭").child(icon(&icons::CLOSE, 14.0).color(t.mute)).on_press(|s: &mut Ui| s.error.clear()))
     })
 }
 
-/// A choice on the agent's screen, brought here.
+/// A choice on the agent's screen, brought here: who asks and what for, what
+/// it is about, and the answers. A yes or no is a row of buttons, anything
+/// else a list.
 fn ask(s: &Ui, t: &'static Theme, p: &Prompt) -> El {
-    let mut head = col().w_full().px(12.0).pb(10.0).gap(6.0);
     let c = &p.context;
     let free = p.free();
+    let kind = s.current().map_or("", |p| p.kind());
     // A question says itself; the rest of its panel is no part of it.
     let what = if !c.command.is_empty() {
         &c.command
@@ -46,19 +52,43 @@ fn ask(s: &Ui, t: &'static Theme, p: &Prompt) -> El {
     } else {
         &c.raw
     };
-    if let Some(all) = answers(p) {
-        head = head.child(text(all).font(PROSE).color(t.fg).wrap());
-    } else if !what.is_empty() {
-        head = head.child(text(crate::chat::clip(what, 12)).font(CODE.lh(20.0)).color(t.fg).wrap().selectable(true));
+    let title = if !c.command.is_empty() {
+        "运行这条命令？".into()
+    } else if answers(p).is_some() {
+        "提交这些回答？".into()
     } else {
-        if !p.question.is_empty() {
-            head = head.child(text(asked(&p.question)).font(PROSE).color(t.fg).wrap());
-        }
-        if !c.detail.is_empty() {
-            head = head.child(text(crate::chat::clip(&c.detail.join("\n"), 8)).font(SMALL.lh(18.0)).color(t.mute).wrap());
-        }
+        asked(&p.question)
+    };
+    let mut head = col().w_full().px(14.0).pt(13.0).pb(12.0).gap(10.0);
+    if !title.is_empty() {
+        head = head.child(
+            row().w_full().gap(10.0).child(row().h(22.0).center_y().child(icons::logo(t, kind, 18.0))).child(text(title.clone().into_owned()).font(STRONG.lh(22.0)).color(t.fg).grow(1.0).shrink().wrap()),
+        );
     }
-    let mut e = col().key("ask").w_full().pt(14.0).px(6.0).pb(6.0).radius(18.0).fill(t.card).border(1.0, t.line).child(head);
+    let change = waiting(s).filter(|_| c.command.is_empty() && asked(&p.question) != p.question);
+    if let Some(step) = change {
+        let path = step.what.lines().next().unwrap_or_default();
+        head = head.child(col().key("change").w_full().max_h(260.0).scroll(ScrollSpec::default()).child(super::diff::view(t, path, &step.diff, None)));
+    } else if let Some(all) = answers(p) {
+        head = head.child(text(all).font(PROSE).color(t.sub).wrap());
+    } else if !unruled(what).is_empty() {
+        head = head.child(
+            row()
+                .w_full()
+                .px(12.0)
+                .py(10.0)
+                .gap(10.0)
+                .radius(10.0)
+                .continuous_corners()
+                .fill(t.code)
+                .border(1.0, t.line)
+                .children((!c.command.is_empty()).then(|| text("$").font(CODE.lh(20.0)).color(t.mute)))
+                .child(text(crate::chat::clip(&unruled(what), 12)).font(CODE.lh(20.0)).color(t.fg).grow(1.0).shrink().wrap().selectable(true)),
+        );
+    } else if !c.detail.is_empty() {
+        head = head.child(text(crate::chat::clip(&c.detail.join("\n"), 8)).font(SMALL.lh(18.0)).color(t.mute).wrap());
+    }
+    let e = super::raised(t, col(), 16.0).key("ask").w_full().transition(super::rise(8.0)).child(head);
     let mut options: Vec<_> = p.options.iter().enumerate().collect();
     // Claude Code puts leaving first; nobody opens a folder to leave it.
     if asked(&p.question) != p.question {
@@ -66,38 +96,61 @@ fn ask(s: &Ui, t: &'static Theme, p: &Prompt) -> El {
     }
     // Words of one's own go in the composer.
     options.retain(|(_, o)| !o.label.starts_with("Type something"));
-    for (at, (i, o)) in options.into_iter().enumerate() {
+    let yes = |o: &str| matches!(&*said(o), "允许" | "信任" | "提交");
+    let no = |o: &str| ["拒绝", "不信任", "取消"].iter().any(|w| said(o).starts_with(w));
+    let plain = !p.many() && options.len() <= 4 && options.iter().all(|(_, o)| yes(&o.label) || no(&o.label) || said(&o.label).starts_with("始终允许"));
+    if plain {
+        // What turns it down stands apart from what lets it go on.
+        let key = |i: usize| format!("option-{}", p.options[i].number);
+        let answer = |i: usize, main: bool| {
+            let name = said(&p.options[i].label).into_owned();
+            super::button(t, "option", &name, main).key(key(i)).shrink().max_w(280.0).on_press(move |s: &mut Ui| s.answer(i))
+        };
+        let (out, on): (Vec<_>, Vec<_>) = options.iter().map(|(i, _)| *i).partition(|i| no(&p.options[*i].label));
+        let (first, rest): (Vec<_>, Vec<_>) = on.into_iter().partition(|i| yes(&p.options[*i].label));
+        let foot = row().w_full().px(10.0).pb(10.0).gap(8.0).children(out.into_iter().map(|i| answer(i, false))).child(el().grow(1.0));
+        return e.child(foot.children(rest.into_iter().map(|i| answer(i, false))).children(first.into_iter().map(|i| answer(i, true))));
+    }
+    let list = options.into_iter().enumerate().map(|(at, (i, o))| {
         let n = o.number.clone();
         let on = s.picked.contains(&n);
-        let mut r = row()
+        let badge = row().size(22.0, 22.0).radius(11.0).center();
+        let badge = if on {
+            badge.fill(t.accent).child(icon(&icons::CHECK, 12.0).color(t.on_accent))
+        } else {
+            badge.fill(t.blue_bg).child(text((at + 1).to_string()).font(LABEL).color(t.blue))
+        };
+        let r = row()
             .key(format!("option-{n}"))
             .w_full()
-            .px(12.0)
+            .px(10.0)
             .py(9.0)
-            .gap(14.0)
-            .radius(8.0)
+            .gap(12.0)
+            .radius(10.0)
             .hover(t.hover)
-            .press(t.hover)
-            .child(text((at + 1).to_string()).font(BODY.lh(20.0)).color(t.mute).min_w(9.0))
+            .press(t.row)
+            .child(badge)
             .child(
                 col()
                     .grow(1.0)
                     .shrink()
-                    .child(text(said(&o.label)).font(BODY.lh(20.0)).color(t.fg).wrap())
+                    .gap(2.0)
+                    .child(text(said(&o.label)).font(BODY.lh(22.0)).color(t.fg).wrap())
                     .children(Some(s.chat.option_detail(&p.question, &o.label)).filter(|d| !d.is_empty()).map(|d| text(d).font(SMALL.lh(18.0)).color(t.mute).wrap())),
             );
-        if on {
-            r = r.child(icon(&icons::CHECK, 14.0).color(t.sub));
-        }
-        if at == 0 && !p.many() {
-            r = r.fill(t.fill);
-        }
-        e = e.child(if free == Some(i) { r.on_press(|_: &mut Ui, tx: &mut Tx| tx.focus("composer", false)) } else { r.on_press(move |s: &mut Ui| s.answer(i)) });
+        if free == Some(i) { r.on_press(|_: &mut Ui, tx: &mut Tx| tx.focus("composer", false)) } else { r.on_press(move |s: &mut Ui| s.answer(i)) }
+    });
+    let e = e.child(col().w_full().px(6.0).pb(6.0).children(list));
+    if !p.many() {
+        return e;
     }
-    if p.many() {
-        e = e.child(row().w_full().justify_end().pt(6.0).child(super::button(t, "submit", "提交", true).on_press(Ui::submit_answers)));
-    }
-    e
+    e.child(row().w_full().justify_end().px(10.0).pb(10.0).child(super::button(t, "submit", "提交", true).on_press(Ui::submit_answers)))
+}
+
+/// A panel's text without the lines it is ruled off with.
+fn unruled(s: &str) -> String {
+    let rule = |l: &str| !l.trim().is_empty() && l.trim().chars().all(|c| matches!(c, '─' | '╌' | '━' | '═' | '-' | '┄'));
+    s.lines().filter(|l| !rule(l)).map(str::trim_end).collect::<Vec<_>>().join("\n").trim_matches('\n').to_owned()
 }
 
 /// Several questions end with their answers, to go over before they are sent.
@@ -110,8 +163,27 @@ fn answers(p: &Prompt) -> Option<String> {
     Some(lines.filter(|l| !l.is_empty()).collect::<Vec<_>>().join("\n"))
 }
 
-fn asked(q: &str) -> &str {
-    if q.trim() == "Trust this folder?" { "信任这个文件夹？" } else { q }
+/// The agents' stock questions in this window's language; others as they are.
+fn asked(q: &str) -> Cow<'_, str> {
+    let q = q.trim();
+    match q {
+        "Trust this folder?" => return "信任这个文件夹？".into(),
+        "Do you want to proceed?" => return "继续？".into(),
+        _ => {}
+    }
+    let of = |head: &str| q.strip_prefix(head).and_then(|r| r.strip_suffix('?'));
+    for (head, name) in [("Do you want to make this edit to ", "修改"), ("Do you want to overwrite ", "覆盖"), ("Do you want to create ", "新建")] {
+        if let Some(file) = of(head) {
+            return format!("{name} {file}？").into();
+        }
+    }
+    q.into()
+}
+
+/// The change the agent waits to make: its last step, still running.
+fn waiting(s: &Ui) -> Option<&Step> {
+    let Body::Work { running: true, steps, .. } = &s.chat.rows.last()?.body else { return None };
+    steps.last().filter(|p| !p.diff.is_empty())
 }
 
 /// The agents' stock answers in this window's language, with what a lasting
@@ -127,6 +199,7 @@ fn said(label: &str) -> Cow<'_, str> {
         return if what.is_empty() { "始终允许".into() } else { format!("始终允许 {what}").into() };
     }
     match l {
+        _ if l.starts_with("Yes, and switch to accept edits") || l.starts_with("Yes, allow all edits") => "始终允许编辑".into(),
         "Yes, I trust this folder" => "信任".into(),
         "No, exit" => "不信任，退出".into(),
         "Yes" | "Yes, proceed" | "Allow" | "Allow once" => "允许".into(),
@@ -164,61 +237,119 @@ pub fn view(s: &Ui, t: &'static Theme) -> El {
         .on_submit(|s: &mut Ui, tx| s.send(tx))
         .on_input_paste(Ui::paste_in)
         .on_input_key(Ui::compose_key);
-    let mut bar = row().w_full().center_y().ml(-8.0);
-    bar = bar.child(chip(t, "add", None, "", false).label("添加").child(icon(&icons::PLUS, 16.0).color(t.sub)).on_press(|s: &mut Ui| toggle_menu(s, Menu::Add)));
     let agent = s.agent();
+    let mut bar = row().w_full().gap(2.0).center_y();
+    bar = bar.child(super::tool(t, "add", &icons::PLUS, "添加", s.menu == Some(Menu::Add)).on_press(|s: &mut Ui| toggle_menu(s, Menu::Add))).child(el().grow(1.0));
+    if hint {
+        bar = bar.child(row().mr(6.0).child(super::keycap(t, "Tab")));
+    }
     if !agent.is_empty() {
-        let c = chip(t, "agent", Some(icons::agent(agent)), agent_name(agent), new);
+        let c = chip(t, "agent", Some(icons::logo(t, agent, 16.0)), agent_name(agent), new);
         bar = bar.child(if new { c.on_press(|s: &mut Ui| toggle_menu(s, Menu::Agent)) } else { c });
     }
     if !s.models.list.is_empty() {
         let c = chip(t, "model", None, &super::model::name(s), !working);
         bar = bar.child(if working { c } else { c.on_press(|s: &mut Ui| toggle_menu(s, Menu::Model)) });
     }
-    // Before the projects are in, there is none to ask for.
-    if new && s.online != Online::Starting {
-        let name = s.workspace(&s.fresh.workspace).map_or("添加项目", project_name);
-        bar = bar.child(chip(t, "project", Some(&icons::FOLDER), name, true).on_press(|s: &mut Ui| toggle_menu(s, Menu::Project)));
-    }
-    // Pi has no approvals to choose between.
-    if agent != "pi" && !agent.is_empty() {
-        let m = s.mode();
-        bar = bar.child(chip(t, "permission", Some(mode_icon(m)), m.name(), true).on_press(|s: &mut Ui| toggle_menu(s, Menu::Mode)));
-    }
-    bar = bar.child(el().grow(1.0));
-    if hint {
-        bar = bar.child(row().h(18.0).px(5.0).mr(10.0).center_y().radius(4.0).border(1.0, t.line).child(text("Tab").font(TextStyle11).color(t.mute)));
-    }
+    // The one thing here in full contrast.
     let round = |key: &'static str, i: &'static Icon, name: &'static str, on: bool| {
-        let e = row().key(key).size(30.0, 30.0).radius(15.0).center().hover(t.hover).press(t.hover).label(name);
-        if on { e.fill(t.accent).child(icon(i, 16.0).color(t.on_accent)) } else { e.fill(t.fill).child(icon(i, 16.0).color(t.sub)) }
+        let e = row().key(key).size(32.0, 32.0).ml(6.0).radius(16.0).center().press_scale(0.92).label(name);
+        if on { e.fill(t.fg).hover_brightness(0.92).child(icon(i, 16.0).color(t.main)) } else { e.fill(t.fill).child(icon(i, 16.0).color(t.mute)) }
     };
     // While the agent works an empty box can only stop it; words queue.
     bar = bar.child(if working && blank {
-        round("stop", &icons::STOP, "停止", false).on_press(Ui::stop)
+        round("stop", &icons::STOP, "停止", true).on_press(Ui::stop)
     } else if s.editing().is_some() {
         round("save", &icons::CHECK, "保存", ready).disabled(!ready).on_press(|s: &mut Ui, tx: &mut Tx| s.send(tx))
     } else {
         round("send", &icons::UP, "发送", ready && !s.fresh.busy).disabled(!ready || s.fresh.busy).on_press(|s: &mut Ui, tx: &mut Tx| s.send(tx))
     });
-    let mut e = col()
+    let e = super::raised(t, col(), 16.0)
         .key("box")
         .w_full()
-        .pt(14.0)
-        .pr(10.0)
-        .pb(9.0)
-        .pl(16.0)
-        .gap(14.0)
-        .radius(18.0)
-        .fill(t.card)
-        .border(1.0, t.line)
+        .pt(13.0)
+        .px(8.0)
+        .pb(8.0)
+        .gap(if new { 28.0 } else { 14.0 })
         .on_drop_files(|s: &mut Ui, files, tx| s.add_files(files, tx))
-        .children((!shots.is_empty()).then(|| row().key("shots").w_full().gap(8.0).flex_wrap().children(shots.iter().map(|x| shot(t, x)))))
+        .children((!shots.is_empty()).then(|| row().key("shots").w_full().px(6.0).gap(8.0).flex_wrap().children(shots.iter().map(|x| shot(t, x)))))
         .children((!notes.is_empty()).then(|| col().key("notes").w_full().gap(4.0).children(notes.iter().enumerate().map(|(i, n)| note(t, i, n)))))
-        .child(field)
+        .child(row().w_full().px(6.0).child(field.grow(1.0).shrink()))
         .child(bar);
-    e = e.children(menus(s, t, new, agent)).children(super::complete::view(s, t));
-    e
+    let e = e.children(menus(s, t, new, agent)).children(super::complete::view(s, t));
+    // The box lies in a tray, whose strip says where the work is done and what it may do.
+    col()
+        .key("tray")
+        .w_full()
+        .p2(4.0, 4.0)
+        .radius(20.0)
+        .continuous_corners()
+        .fill(t.tray)
+        .border(1.0, t.line)
+        .child(e)
+        .child(row().key("strip").w_full().h(32.0).px(4.0).pt(4.0).center_y().children(place(s, t, new)).child(el().grow(1.0)).children(permission(s, t, agent)))
+}
+
+fn place(s: &Ui, t: &'static Theme, new: bool) -> Vec<El> {
+    if new {
+        return super::git::place(s, t);
+    }
+    let Some(p) = s.current() else { return vec![] };
+    let word = |i: El, name: &str| row().h(24.0).px(8.0).gap(6.0).center_y().shrink().child(i).child(text(name.to_owned()).font(SMALL).color(t.mute).max_w(220.0).shrink().truncate());
+    // The header has the project's name; the branch says more, where there is one.
+    vec![match s.standing().filter(|g| !g.branch.is_empty()) {
+        Some(g) => word(icon(&icons::BRANCH, 14.0).color(t.mute), &g.branch),
+        None => word(icon(&icons::FOLDER_BLUE, 14.0), s.project(p)),
+    }]
+}
+
+// Pi has no approvals to choose between.
+fn permission(s: &Ui, t: &'static Theme, agent: &str) -> Option<El> {
+    if agent == "pi" || agent.is_empty() {
+        return None;
+    }
+    let m = s.mode();
+    Some(chip(t, "permission", Some(icon(mode_icon(m), 14.0).color(t.mute)), m.name(), true).h(24.0).on_press(|s: &mut Ui| toggle_menu(s, Menu::Mode)))
+}
+
+/// Over a new session's box: T3 Code's question, whose project is the one to change.
+pub fn hero(s: &Ui, t: &'static Theme) -> El {
+    let line = row().key("hero").w_full().h(44.0).mb(12.0).center();
+    // Before the projects are in, there is none to ask for.
+    if s.online == Online::Starting {
+        return line;
+    }
+    let Some(w) = s.workspace(&s.fresh.workspace) else {
+        return col()
+            .key("hero")
+            .w_full()
+            .items_center()
+            .gap(18.0)
+            .child(icon(&icons::FOLDER_BLUE, 56.0))
+            .child(super::button(t, "project", "添加项目", true).on_press(|s: &mut Ui, tx: &mut Tx| s.add_project(tx)));
+    };
+    let name = project_name(w);
+    let (ink, tint) = hue(t, name);
+    let two: String = name.chars().take(2).collect::<String>().to_uppercase();
+    line.gap(4.0)
+        .child(text("在").font(HERO).color(t.sub))
+        .child(
+            row()
+                .key("project")
+                .h(44.0)
+                .px(8.0)
+                .gap(10.0)
+                .center_y()
+                .radius(12.0)
+                .hover(t.hover)
+                .press(t.row)
+                .label(format!("项目，{name}"))
+                .child(row().size(30.0, 30.0).radius(9.0).continuous_corners().fill(tint).center().child(text(two).font(TextStyle13).color(ink)))
+                .child(text(name).font(HERO).color(t.fg).max_w(320.0).truncate())
+                .child(icon(&icons::DOWN, 16.0).color(t.mute))
+                .on_press(|s: &mut Ui| toggle_menu(s, Menu::Project)),
+        )
+        .child(text("里做什么？").font(HERO).color(t.sub))
 }
 
 /// What a message points at: a quote by its words, a comment by its place too.
@@ -251,7 +382,7 @@ fn shot(t: &'static Theme, x: &Shot) -> El {
 }
 
 #[allow(non_upper_case_globals)]
-const TextStyle11: rune::tok::TextStyle = rune::tok::TextStyle::new(11.0, 400.0);
+const TextStyle13: rune::tok::TextStyle = rune::tok::TextStyle::new(13.0, 700.0);
 
 fn mode_icon(m: Permission) -> &'static Icon {
     match m {
@@ -262,22 +393,20 @@ fn mode_icon(m: Permission) -> &'static Icon {
     }
 }
 
-fn chip(t: &'static Theme, key: &'static str, i: Option<&'static Icon>, name: &str, more: bool) -> El {
-    let mut e = row().key(key).h(28.0).px(8.0).gap(6.0).center_y().radius(6.0);
-    if let Some(i) = i {
-        e = e.child(icon(i, 14.0).color(t.sub));
-    }
+fn chip(t: &'static Theme, key: &'static str, i: Option<El>, name: &str, more: bool) -> El {
+    let bare = i.is_none();
+    let mut e = row().key(key).h(28.0).px(8.0).gap(6.0).center_y().radius(8.0).children(i);
     if !name.is_empty() {
-        e = e.child(text(name).font(SMALL).color(t.sub).max_w(180.0).truncate());
+        e = e.child(text(name).font(super::TextStyleExt::regular(if key == "permission" { 12.0 } else { 13.0 })).color(if key == "permission" { t.mute } else { t.sub }).max_w(180.0).truncate());
     }
     if more {
         e = e.child(icon(&icons::DOWN, 12.0).color(t.mute));
     }
-    if more || i.is_none() { e.hover(t.hover).press(t.hover) } else { e }
+    if more || bare { e.hover(t.hover).press(t.hover) } else { e }
 }
 
 fn menus(s: &Ui, t: &'static Theme, new: bool, agent: &str) -> Option<El> {
-    let up = |on: &'static str, w: f32| menu(t, on, Side::Top, Align::Start, w);
+    let up = |on: &'static str, w: f32| menu(t, on, Side::Top, if on == "add" { Align::Start } else { Align::End }, w);
     Some(match s.menu? {
         Menu::Add => {
             let mut m = up("add", 140.0)
@@ -298,13 +427,13 @@ fn menus(s: &Ui, t: &'static Theme, new: bool, agent: &str) -> Option<El> {
             let to = s.installed.iter().filter(|a| *a != agent);
             up("add", 160.0).children(to.map(|a| {
                 let to = a.clone();
-                item(t, format!("to-{a}"), icons::agent(a), agent_name(a), false).on_press(move |s: &mut Ui| s.handoff(&to))
+                agent_item(t, format!("to-{a}"), a, false).on_press(move |s: &mut Ui| s.handoff(&to))
             }))
         }
         Menu::Later => super::queue::times(s, t),
         Menu::Agent => up("agent", 160.0).children(s.installed.iter().map(|a| {
             let pick = a.clone();
-            item(t, format!("use-{a}"), icons::agent(a), agent_name(a), *a == s.fresh.agent).on_press(move |s: &mut Ui| {
+            agent_item(t, format!("use-{a}"), a, *a == s.fresh.agent).on_press(move |s: &mut Ui| {
                 s.fresh.agent = pick.clone();
                 s.load_models();
                 if !s.fresh.mode.fits(&pick) {
@@ -313,10 +442,10 @@ fn menus(s: &Ui, t: &'static Theme, new: bool, agent: &str) -> Option<El> {
                 s.menu = None;
             })
         })),
-        Menu::Project => up("project", 220.0)
+        Menu::Project => menu(t, "project", Side::Bottom, Align::Center, 240.0)
             .children(s.snap.workspaces.iter().map(|w| {
                 let id = w.workspace_id.clone();
-                let e = item(t, format!("in-{id}"), &icons::FOLDER, project_name(w), id == s.fresh.workspace);
+                let e = item(t, format!("in-{id}"), &icons::FOLDER_BLUE, project_name(w), id == s.fresh.workspace);
                 // One with sessions stays: closing it would close them.
                 let bare = !s.snap.panes.iter().any(|p| p.workspace_id == id);
                 let e = e.hover_group().children(bare.then(|| {
@@ -348,6 +477,14 @@ mod tests {
         assert_eq!(super::said("Yes, and don't ask again for go test commands in /a/project"), "始终允许 go test");
         assert_eq!(super::said("Yes, and don't ask again"), "始终允许");
         assert_eq!(super::said("用 SQLite"), "用 SQLite");
+        assert_eq!(super::said("Yes, and switch to accept edits (auto-approve file edits) for this session (shift+tab)"), "始终允许编辑");
+    }
+
+    #[test]
+    fn a_change_is_asked_about_by_its_file() {
+        assert_eq!(super::asked("Do you want to overwrite new.txt?"), "覆盖 new.txt？");
+        assert_eq!(super::asked("数据存在哪里？"), "数据存在哪里？");
+        assert_eq!(super::unruled(" Overwrite file\n new.txt\n\n╌╌╌╌\n╌╌╌╌"), " Overwrite file\n new.txt");
     }
 
     #[test]

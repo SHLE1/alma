@@ -1,29 +1,45 @@
 //! The sidebar: T3 Code's, its sections, order and rows.
 
-use rune::{El, PointerPress, ScrollSpec, Tx, col, el, icon, row, text, text_input};
+use rune::{Color, El, PointerPress, ScrollSpec, Tx, col, el, icon, row, text, text_input};
 
 use super::{BAR, tool};
 use crate::icons;
 use crate::model::{AgentStatus, Pane};
 use crate::theme::*;
+use crate::ui::prefs::Command;
 use crate::ui::{Found, Menu, Place, Ui, base, since};
 
-pub const WIDTH: f32 = 288.0;
+pub const WIDTH: f32 = 272.0;
 
 pub fn view(s: &Ui, t: &'static Theme, lead: f32) -> El {
-    let list = if s.seeking() { results(s, t) } else { sessions(s, t) };
+    let list = if s.seeking() { results(s, t) } else { sessions(s, t) }.scroll_edge_fade(20.0);
     col()
         .key("side")
         .w(WIDTH)
         .h_full()
         .px(8.0)
-        .pb(8.0)
+        .pb(10.0)
         .child(
             row().h(BAR).w_full().center_y().justify_end().pl(lead).window_drag().child(tool(t, "hide-side", &icons::SIDE, "收起侧栏", false).on_press(|s: &mut Ui| s.hide_side = true)),
         )
         .child(top(s, t))
         .child(list)
-        .child(row().w_full().pt(6.0).child(tool(t, "settings", &icons::GEAR, "设置", s.place == Place::Settings).on_press(|s: &mut Ui, tx: &mut Tx| s.go(Place::Settings, tx))))
+        .child(
+            row()
+                .key("settings")
+                .w_full()
+                .h(32.0)
+                .mt(4.0)
+                .px(10.0)
+                .gap(10.0)
+                .center_y()
+                .radius(8.0)
+                .hover(t.hover)
+                .press(t.row)
+                .child(icon(&icons::GEAR, 16.0).color(t.sub))
+                .child(text("设置").font(BODY).color(t.sub))
+                .on_press(|s: &mut Ui, tx: &mut Tx| s.go(Place::Settings, tx)),
+        )
 }
 
 fn sessions(s: &Ui, t: &'static Theme) -> El {
@@ -61,10 +77,10 @@ fn results(s: &Ui, t: &'static Theme) -> El {
     }
     list.children(found.iter().enumerate().map(|(i, f)| {
         let (id, e, words) = match f {
-            Found::Live(p, words) => (&p.pane_id, slim(t, s.project(p), p.title(), &status(s, p).1), words),
+            Found::Live(p, words) => (&p.pane_id, slim(t, s.project(p), p.title(), &status(s, t, p).1), words),
             Found::Archived(a, words) => (&a.id, slim(t, base(&a.cwd), &a.title, &since(s.now() - a.archived_at)), words),
         };
-        let mut r = col().key(id.clone()).w_full().radius(6.0).child(e);
+        let mut r = col().key(id.clone()).w_full().radius(8.0).child(e);
         if !words.is_empty() {
             r = r.child(row().w_full().pl(36.0).pr(10.0).pb(8.0).child(text(*words).font(SMALL).color(t.mute).grow(1.0).truncate()));
         }
@@ -110,7 +126,7 @@ fn ask_menu(id: String) -> impl Fn(&mut Ui, PointerPress, &mut Tx) {
 
 fn top(s: &Ui, t: &'static Theme) -> El {
     let find = match &s.search {
-        Some(q) => row().key("find").grow(1.0).shrink().h(32.0).px(8.0).gap(8.0).center_y().radius(8.0).fill(t.fill).child(icon(&icons::SEARCH, 16.0).color(t.mute)).child(
+        Some(q) => row().key("find").grow(1.0).shrink().h(32.0).px(10.0).gap(8.0).center_y().radius(8.0).fill(t.fill).child(icon(&icons::SEARCH, 16.0).color(t.mute)).child(
             text_input(q, BODY)
                 .key("search")
                 .grow(1.0)
@@ -132,13 +148,15 @@ fn top(s: &Ui, t: &'static Theme) -> El {
             .key("find")
             .grow(1.0)
             .h(32.0)
-            .px(8.0)
+            .px(10.0)
             .gap(8.0)
             .center_y()
             .radius(8.0)
-            .hover(t.hover)
+            .fill(t.hover)
+            .hover(t.fill)
             .child(icon(&icons::SEARCH, 16.0).color(t.mute))
-            .child(text("搜索").font(super::TextStyleExt::medium(14.0)).color(t.mute))
+            .child(text("搜索").font(BODY).color(t.mute).grow(1.0))
+            .children(chord(s, Command::Search).map(|k| super::keycap(t, &k)))
             .on_press(|s: &mut Ui, tx: &mut Tx| {
                 s.search = Some(Default::default());
                 tx.focus_when_shown("search", false);
@@ -147,11 +165,17 @@ fn top(s: &Ui, t: &'static Theme) -> El {
     row()
         .w_full()
         .h(32.0)
-        .mb(6.0)
+        .mb(8.0)
+        .gap(4.0)
         .center_y()
         .child(find)
         .child(tool(t, "add-project", &icons::ADD_FOLDER, "添加项目", false).on_press(|s: &mut Ui, tx: &mut Tx| s.add_project(tx)))
         .child(tool(t, "new-session", &icons::EDIT, "新会话", s.place == Place::New).on_press(|s: &mut Ui, tx: &mut Tx| s.go(Place::New, tx)))
+}
+
+/// A command's keys, as this system writes them.
+fn chord(s: &Ui, c: Command) -> Option<String> {
+    s.prefs.chord(c).map(|h| rune::Keybind::default().on_chords(rune::KeyPlatform::current(), &[h]).label())
 }
 
 fn shelf(t: &'static Theme, name: &'static str, n: usize, open: bool) -> El {
@@ -159,32 +183,38 @@ fn shelf(t: &'static Theme, name: &'static str, n: usize, open: bool) -> El {
         .key(name)
         .w_full()
         .h(32.0)
-        .px(8.0)
-        .gap(8.0)
+        .px(10.0)
+        .gap(6.0)
         .center_y()
-        .radius(6.0)
+        .radius(8.0)
         .hover(t.hover)
         .child(text(name).font(LABEL).color(t.mute).grow(1.0))
         .child(text(n.to_string()).font(SMALL).color(t.mute))
-        .child(icon(if open { &icons::DOWN } else { &icons::RIGHT }, 12.0).color(t.mute))
+        .child(icon(&icons::RIGHT, 12.0).icon_rotation(if open { std::f32::consts::FRAC_PI_2 } else { 0.0 }).color(t.mute))
 }
 
 /// A project's two letters, where T3 has its favicon.
-fn mark(t: &'static Theme, project: &str) -> El {
+pub fn mark(t: &'static Theme, project: &str) -> El {
     let two: String = project.chars().take(2).collect::<String>().to_uppercase();
-    row().size(16.0, 16.0).radius(4.0).fill(t.fill).center().child(text(two).font(TINY).color(t.sub))
+    let (ink, tint) = hue(t, project);
+    row().size(18.0, 18.0).radius(5.0).continuous_corners().fill(tint).center().child(text(two).font(TINY).color(ink))
 }
 
-fn status(s: &Ui, p: &Pane) -> (Option<&'static rune::Icon>, String) {
+/// A sign that the person is waited for.
+pub fn beacon(t: &'static Theme) -> El {
+    row().size(14.0, 14.0).radius(7.0).center().fill(rune::Color { a: 0.2, ..t.warm }).child(el().size(6.0, 6.0).radius(3.0).fill(t.warm))
+}
+
+fn status(s: &Ui, t: &'static Theme, p: &Pane) -> (Option<El>, String) {
     match p.agent_status {
         AgentStatus::Blocked => match p.blocked_kind.as_str() {
-            "approve" => (Some(&icons::WARN), "待批准".into()),
-            "usage_limit" => (Some(&icons::WARN), "额度用完".into()),
-            "disconnected" => (Some(&icons::WARN), "已断开".into()),
-            _ => (Some(&icons::HELP), "待输入".into()),
+            "approve" => (Some(beacon(t)), "待批准".into()),
+            "usage_limit" => (Some(icon(&icons::WARN, 14.0).color(t.mute)), "额度用完".into()),
+            "disconnected" => (Some(icon(&icons::WARN, 14.0).color(t.mute)), "已断开".into()),
+            _ => (Some(beacon(t)), "待输入".into()),
         },
-        AgentStatus::Working => (Some(&icons::DASH), "工作中".into()),
-        AgentStatus::Done => (Some(&icons::DONE), "完成".into()),
+        AgentStatus::Working => (Some(super::alive(t.mute, 12.0)), "工作中".into()),
+        AgentStatus::Done => (Some(icon(&icons::DONE, 14.0).color(t.mute)), "完成".into()),
         _ if p.last_active > 0.0 => (None, since(s.now() - p.last_active)),
         _ => (None, String::new()),
     }
@@ -194,9 +224,9 @@ fn card(s: &Ui, t: &'static Theme, p: &Pane) -> El {
     // A thread has no card of its own: the session it belongs to stands for it.
     let on = s.sel == p.pane_id || s.current().is_some_and(|c| c.parent_pane_id == p.pane_id);
     let quiet = !on && matches!(p.agent_status, AgentStatus::Working | AgentStatus::Idle | AgentStatus::Unknown);
-    let (sign, word) = status(s, p);
+    let (sign, word) = status(s, t, p);
     let id = p.pane_id.clone();
-    let mut top = row().w_full().h(20.0).gap(6.0).center_y().child(mark(t, s.project(p))).child(text(s.project(p)).font(SMALL).color(t.mute).grow(1.0).truncate());
+    let mut top = row().w_full().h(20.0).gap(8.0).center_y().child(mark(t, s.project(p))).child(text(s.project(p)).font(SMALL).color(t.mute).grow(1.0).truncate());
     if s.pinned(p) {
         top = top.child(icon(&icons::PIN, 12.0).color(t.mute));
     }
@@ -205,11 +235,11 @@ fn card(s: &Ui, t: &'static Theme, p: &Pane) -> El {
         top = top.child(row().gap(3.0).center_y().child(icon(&icons::BOT, 14.0).color(t.mute)).child(text(helpers.to_string()).font(SMALL).color(t.mute)));
     }
     if let Some(i) = sign {
-        top = top.child(row().gap(4.0).center_y().child(icon(i, 14.0).color(t.mute)).child(text(word).font(LABEL).color(t.mute)));
+        top = top.child(row().gap(6.0).center_y().child(i).child(text(word).font(LABEL).color(t.mute)));
     } else {
         top = top.child(text(word).font(SMALL).color(t.mute));
     }
-    let body = col().w_full().px(10.0).py(8.0).gap(4.0).radius(6.0).child(top).child(
+    let body = col().w_full().px(10.0).py(9.0).gap(5.0).radius(10.0).continuous_corners().border(1.0, Color::TRANSPARENT).child(top).child(
         row()
             .w_full()
             .h(20.0)
@@ -219,10 +249,10 @@ fn card(s: &Ui, t: &'static Theme, p: &Pane) -> El {
                 Some(field) => field.grow(1.0),
                 None => text(p.title()).font(BODY).color(if quiet { t.sub } else { t.fg }).grow(1.0).truncate(),
             })
-            .child(icon(icons::agent(p.kind()), 14.0).color(t.sub)),
+            .child(if quiet && p.agent_status != AgentStatus::Working { icons::quiet(t, p.kind(), 15.0) } else { icons::logo(t, p.kind(), 15.0) }),
     );
-    let body = if on { body.fill(t.row) } else { body.hover(t.hover) };
-    col().key(p.pane_id.clone()).w_full().py(2.0).child(body.key("card").label(p.title().to_owned()).on_press(move |s: &mut Ui, tx: &mut Tx| s.open(&id, tx)).on_secondary_press(ask_menu(p.pane_id.clone())))
+    let body = if on { super::raised(t, body, 10.0) } else { body.hover(t.hover).press(t.row) };
+    col().key(p.pane_id.clone()).w_full().py(1.0).child(body.key("card").label(p.title().to_owned()).on_press(move |s: &mut Ui, tx: &mut Tx| s.open(&id, tx)).on_secondary_press(ask_menu(p.pane_id.clone())))
 }
 
 fn slim(t: &'static Theme, project: &str, title: &str, when: &str) -> El {
@@ -232,7 +262,7 @@ fn slim(t: &'static Theme, project: &str, title: &str, when: &str) -> El {
         .px(10.0)
         .gap(10.0)
         .center_y()
-        .radius(6.0)
+        .radius(8.0)
         .hover(t.hover)
         .child(mark(t, project))
         .child(text(title).font(BODY).color(t.mute).grow(1.0).truncate())
@@ -248,7 +278,7 @@ fn shell(s: &Ui, t: &'static Theme, p: &Pane) -> El {
         .px(10.0)
         .gap(10.0)
         .center_y()
-        .radius(6.0)
+        .radius(8.0)
         .child(icon(&icons::TERM, 16.0).color(t.mute))
         .child(match name_field(s, t, &p.pane_id, true) {
             Some(field) => field.grow(1.0),

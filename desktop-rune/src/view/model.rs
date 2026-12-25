@@ -36,7 +36,7 @@ pub fn picker(s: &Ui, t: &'static Theme) -> El {
             choice(t, format!("level-{l}"), effort_name(l), *l == on.effort).on_press(move |s: &mut Ui| s.set_effort(&level))
         })));
     }
-    let mut m = menu(t, "model", Side::Top, Align::Start, if levels.is_empty() { 220.0 } else { 320.0 }).child(cols);
+    let mut m = menu(t, "model", Side::Top, Align::End, if levels.is_empty() { 220.0 } else { 320.0 }).child(cols);
     if s.place != Place::New && s.chat.context > 0 {
         let used = format!("{}k", s.chat.context.div_ceil(1000));
         m = m.child(row().w_full().h(1.0).my(5.0).fill(t.line)).child(
@@ -49,5 +49,5 @@ pub fn picker(s: &Ui, t: &'static Theme) -> El {
 fn choice(t: &'static Theme, key: String, name: &str, on: bool) -> El {
     let e = row().key(key).w_full().h(32.0).px(10.0).gap(8.0).center_y().radius(8.0).hover(t.hover).press(t.hover).role("menuitemradio");
     let e = e.child(text(name).font(TextStyleExt::regular(13.0)).color(t.fg).grow(1.0).shrink().truncate());
-    if on { e.child(icon(&icons::CHECK, 14.0).color(t.sub)) } else { e }
+    if on { e.child(icon(&icons::CHECK, 14.0).color(t.blue)) } else { e }
 }

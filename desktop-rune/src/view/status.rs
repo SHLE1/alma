@@ -33,7 +33,7 @@ fn clock(ms: f64) -> String {
 }
 
 fn line(t: &'static Theme, key: &'static str, what: &str) -> El {
-    row().key(key).w_full().h(38.0).pl(14.0).pr(6.0).gap(8.0).center_y().radius(12.0).fill(t.code).child(text(what).font(BODY).color(t.sub).grow(1.0).shrink().truncate())
+    row().key(key).w_full().h(38.0).pl(14.0).pr(6.0).gap(8.0).center_y().radius(12.0).continuous_corners().fill(t.tray).border(1.0, t.line).child(text(what).font(BODY).color(t.sub).grow(1.0).shrink().truncate())
 }
 
 fn act(t: &'static Theme, key: &'static str, name: &'static str) -> El {
@@ -49,7 +49,7 @@ fn todos(s: &Ui, t: &'static Theme) -> Option<El> {
     }
     let now = all.iter().find(|d| d.status == "in_progress").or_else(|| all.iter().find(|d| d.status != "completed"))?;
     let name = if now.active_form.is_empty() { &now.content } else { &now.active_form };
-    let mut e = col().key("todos").w_full().radius(12.0).fill(t.code).child(
+    let mut e = col().key("todos").w_full().radius(12.0).continuous_corners().fill(t.tray).border(1.0, t.line).child(
         row()
             .key("head")
             .w_full()
@@ -59,13 +59,13 @@ fn todos(s: &Ui, t: &'static Theme) -> Option<El> {
             .center_y()
             .child(text(name.as_str()).font(BODY).color(t.sub).grow(1.0).shrink().truncate())
             .child(text(format!("{done}/{}", all.len())).font(SMALL).color(t.mute))
-            .child(icon(if s.show_todos { &icons::DOWN } else { &icons::RIGHT }, 12.0).color(t.mute))
+            .child(icon(&icons::RIGHT, 12.0).icon_rotation(if s.show_todos { std::f32::consts::FRAC_PI_2 } else { 0.0 }).color(t.mute))
             .on_press(|s: &mut Ui| s.show_todos = !s.show_todos),
     );
     if s.show_todos {
         e = e.child(col().w_full().px(14.0).pb(10.0).gap(6.0).children(all.iter().enumerate().map(|(i, d)| {
             let over = d.status == "completed";
-            let mark = if over { icon(&icons::CHECK, 14.0).color(t.mute) } else { icon(&icons::DASH, 14.0).color(if d.status == "in_progress" { t.fg } else { t.line }) };
+            let mark = if over { icon(&icons::DONE, 16.0).color(t.green) } else if d.status == "in_progress" { super::alive(t.warm, 14.0) } else { icon(&icons::DASH, 16.0).color(t.mute) };
             row().key(i.to_string()).w_full().gap(8.0).child(row().h(20.0).center_y().child(mark)).child(text(d.content.as_str()).font(BODY.lh(20.0)).color(if over { t.mute } else { t.fg }).grow(1.0).shrink().wrap())
         })));
     }

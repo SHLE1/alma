@@ -24,7 +24,7 @@ pub fn bar(s: &Ui, t: &'static Theme) -> Option<El> {
     }
     let name = busy.map(str::to_owned).or_else(|| quick.map(|q| at.quick_name(q)));
     let off = busy.is_some() || quick == Some(Quick::Apart);
-    let mut both = row().h(28.0).radius(8.0).border(1.0, t.line).no_window_drag();
+    let mut both = super::raised(t, row(), 8.0).h(28.0).mr(4.0).no_window_drag();
     if let Some(name) = name {
         let b = row().key("git").h_full().px(10.0).center_y().radius(8.0).child(text(name).font(TextStyleExt::medium(13.0)).color(if off { t.mute } else { t.fg }));
         both = both.child(if off { b } else { b.hover(t.hover).press(t.hover).on_press(|s: &mut Ui| s.quick("git")) });
@@ -80,7 +80,7 @@ pub fn menus(s: &Ui, t: &'static Theme) -> Option<El> {
 pub fn tick(t: &'static Theme, path: &str, on: bool) -> El {
     let p = path.to_owned();
     let b = row().size(16.0, 16.0).center().radius(4.0);
-    let b = if on { b.fill(t.accent).child(icon(&icons::CHECK, 12.0).color(t.on_accent)) } else { b.border(1.0, t.line) };
+    let b = if on { b.radius(5.0).fill(t.accent).child(icon(&icons::CHECK, 12.0).color(t.on_accent)) } else { b.radius(5.0).border(1.0, t.edge) };
     row().key("tick").size(28.0, 32.0).center().radius(6.0).role("checkbox").label("包含在提交里").child(b).on_press(move |s: &mut Ui| s.toggle_skip(&p))
 }
 
@@ -127,10 +127,12 @@ pub fn commit_box(s: &Ui, t: &'static Theme, files: usize) -> Option<El> {
             .key("commit-box")
             .w_full()
             .mt(8.0)
-            .p2(12.0, 10.0)
-            .gap(10.0)
-            .radius(12.0)
-            .border(1.0, t.line)
+            .p2(12.0, 11.0)
+            .gap(12.0)
+            .radius(14.0)
+            .continuous_corners()
+            .fill(t.card)
+            .border_gradient(1.0, t.edge, t.line)
             .child(field(t, &s.git.message, "message", "提交说明，留空自动生成").on_edit(|s: &mut Ui| &mut s.git.message))
             .child(foot),
     )
@@ -184,8 +186,8 @@ fn visit(url: &str, tx: &mut Tx) {
 fn check(t: &'static Theme, i: usize, r: &Check) -> El {
     let (mark, c) = match r.state.as_str() {
         "failure" => (&icons::CLOSE, t.red),
-        "pending" => (&icons::DASH, t.mute),
-        _ => (&icons::CHECK, t.mute),
+        "pending" => (&icons::DASH, t.warm),
+        _ => (&icons::CHECK, t.green),
     };
     let e = row().key(format!("check-{i}")).w_full().h(30.0).gap(8.0).center_y().radius(6.0).child(icon(mark, 14.0).color(c)).child(text(r.name.as_str()).font(BODY).color(if r.state == "success" { t.sub } else { t.fg }).grow(1.0).truncate());
     if r.url.is_empty() {
@@ -225,16 +227,16 @@ pub fn pull_link(t: &'static Theme, url: &str) -> El {
 
 /// Under the box of a new session: the project's folder, or a worktree and
 /// what it starts from.
-pub fn place(s: &Ui, t: &'static Theme) -> Option<El> {
-    let apart = s.apart()?;
+pub fn place(s: &Ui, t: &'static Theme) -> Vec<El> {
+    let Some(apart) = s.apart() else { return vec![] };
     let chip = |key: &'static str, i: &'static rune::Icon, name: &str| {
         row()
             .key(key)
-            .h(28.0)
+            .h(24.0)
             .px(8.0)
             .gap(6.0)
             .center_y()
-            .radius(6.0)
+            .radius(8.0)
             .hover(t.hover)
             .press(t.hover)
             .child(icon(i, 14.0).color(t.mute))
@@ -243,14 +245,14 @@ pub fn place(s: &Ui, t: &'static Theme) -> Option<El> {
     };
     let names = ["当前目录", "新 worktree"];
     let from = s.start_from();
-    let mut e = row().key("place").w_full().px(8.0).center_y().child(chip("apart", if apart { &icons::BRANCH } else { &icons::FOLDER }, names[usize::from(apart)]).on_press(|s: &mut Ui| toggle_menu(s, Menu::Apart)));
+    let mut e = row().key("place").center_y().child(chip("apart", if apart { &icons::BRANCH } else { &icons::FOLDER_BLUE }, names[usize::from(apart)]).on_press(|s: &mut Ui| toggle_menu(s, Menu::Apart)));
     if apart {
         let name = if from.is_empty() { "从默认分支".to_owned() } else { format!("从 {from}") };
         e = e.child(chip("from", &icons::COMMIT, &name).on_press(|s: &mut Ui, tx: &mut Tx| s.branch_menu(tx)));
     }
     match s.menu {
         Some(Menu::Apart) => {
-            e = e.child(menu(t, "apart", Side::Bottom, Align::Start, 160.0).children([(false, &icons::FOLDER), (true, &icons::BRANCH)].map(|(on, i)| {
+            e = e.child(menu(t, "apart", Side::Bottom, Align::Start, 160.0).children([(false, &icons::FOLDER_BLUE), (true, &icons::BRANCH)].map(|(on, i)| {
                 item(t, if on { "apart-new" } else { "apart-here" }, i, names[usize::from(on)], on == apart).on_press(move |s: &mut Ui| s.pick_apart(on))
             })));
         }
@@ -268,5 +270,5 @@ pub fn place(s: &Ui, t: &'static Theme) -> Option<El> {
         }
         _ => {}
     }
-    Some(e)
+    vec![e]
 }

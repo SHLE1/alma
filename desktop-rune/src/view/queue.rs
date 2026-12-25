@@ -73,7 +73,9 @@ fn line(t: &'static Theme, key: String, said: &str) -> El {
         .gap(2.0)
         .center_y()
         .radius(12.0)
-        .fill(t.code)
+        .continuous_corners()
+        .fill(t.tray)
+        .border(1.0, t.line)
         .child(icon(&icons::CLOCK, 14.0).color(t.mute))
         .child(text(crate::shots::line(said)).font(BODY).color(t.sub).pl(8.0).pr(8.0).grow(1.0).shrink().truncate())
 }

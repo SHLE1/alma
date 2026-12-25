@@ -45,7 +45,7 @@ fn main() {
     };
     let app = App::new(spec)
         .titlebar(Titlebar::new(view::BAR))
-        .chrome(Chrome { full_size_content: true, traffic_lights: Some((18.0, 19.0)), drag_regions: true })
+        .chrome(Chrome { full_size_content: true, traffic_lights: Some((18.0, 21.0)), drag_regions: true })
         .on_key_capture(Ui::shortcut)
         .on_window_focus(|e| ui::notify::focused(e.focused()))
         .on_visibility(|s: &mut Ui, seen, _| s.seen(seen))

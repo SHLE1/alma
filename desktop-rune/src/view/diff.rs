@@ -11,10 +11,10 @@ const MOST: usize = 600;
 /// `on` is the panel's, whose lines can be commented on.
 pub fn view(t: &'static Theme, path: &str, lines: &[String], on: Option<&Ui>) -> El {
     let at = if on.is_some() { crate::ui::numbers(lines) } else { vec![] };
-    let body = col().w_full().py(6.0).radius(8.0).fill(t.code).children(lines.iter().take(MOST).enumerate().map(|(i, l)| {
+    let body = col().w_full().py(6.0).radius(10.0).continuous_corners().clip_rounded(10.0).fill(t.code).border(1.0, t.line).children(lines.iter().take(MOST).enumerate().map(|(i, l)| {
         let (c, tint) = match l.as_bytes().first() {
-            Some(b'+') => (t.fg, Some(t.green)),
-            Some(b'-') => (t.fg, Some(t.red)),
+            Some(b'+') => (t.fg, Some(t.added)),
+            Some(b'-') => (t.fg, Some(t.removed)),
             Some(b'@') => (t.mute, None),
             _ => (t.sub, None),
         };
@@ -25,7 +25,7 @@ pub fn view(t: &'static Theme, path: &str, lines: &[String], on: Option<&Ui>) ->
         };
         let r = match tint {
             // The lines chosen are filled already.
-            Some(c) if !on.is_some_and(|s| s.git.remark.as_ref().is_some_and(|m| m.on(path, false) && m.has(i))) => r.fill(rune::Color { a: 0.1, ..c }),
+            Some(c) if !on.is_some_and(|s| s.git.remark.as_ref().is_some_and(|m| m.on(path, false) && m.has(i))) => r.fill(c),
             _ => r,
         };
         col().key(i.to_string()).w_full().child(r).children(on.and_then(|s| super::remark::write(s, t, path, false, i)))

@@ -3,9 +3,11 @@
 use std::borrow::Cow;
 use std::collections::{BTreeSet, HashMap};
 
+use rune_kit_core::file_icon;
+
 use rune::{El, GrowthSpec, ScrollSpec, Tx, col, el, icon, row, text};
 
-use super::{BAR, git, remark, tool};
+use super::{HEAD, git, remark, tool};
 use crate::icons;
 use crate::model::{Changed, Child};
 use crate::theme::*;
@@ -77,9 +79,9 @@ pub fn view(s: &Ui, p: &Panel, t: &'static Theme) -> El {
         .child(
             row()
                 .w_full()
-                .h(BAR)
+                .h(HEAD)
                 .pl(16.0)
-                .pr(12.0)
+                .pr(8.0)
                 .gap(8.0)
                 .center_y()
                 .window_drag()
@@ -114,7 +116,7 @@ fn child(t: &'static Theme, c: &Child) -> El {
         .gap(10.0)
         .center_y()
         .radius(8.0)
-        .child(icon(icons::agent(&c.agent), 14.0).color(t.sub))
+        .child(if done { icons::quiet(t, &c.agent, 16.0) } else { icons::logo(t, &c.agent, 16.0) })
         .child(text(c.title.as_str()).font(BODY).color(if done { t.mute } else { t.fg }).grow(1.0).truncate())
         .children(done.then(|| icon(&icons::CHECK, 14.0).color(t.mute)))
         .child(text(state(&c.state)).font(SMALL).color(t.sub));
@@ -141,12 +143,13 @@ fn changed(s: &Ui, t: &'static Theme, f: &Changed, open: Option<&(String, Diff)>
         .key("head")
         .grow(1.0)
         .shrink()
-        .h(32.0)
-        .px(10.0)
+        .h(34.0)
+        .px(8.0)
         .gap(8.0)
         .center_y()
         .radius(8.0)
         .hover(t.hover)
+        .child(icon(file_icon(name), 16.0).color(kind(t, name)))
         .child(text(name).font(BODY).color(t.fg))
         .child(text(dir).font(SMALL).color(t.mute).grow(1.0).truncate());
     if f.new {
@@ -166,13 +169,31 @@ fn changed(s: &Ui, t: &'static Theme, f: &Changed, open: Option<&(String, Diff)>
     e
 }
 
+/// A file's colour: its language's own.
+fn kind(t: &'static Theme, name: &str) -> rune::Color {
+    let (dark, light) = match name.rsplit_once('.').map_or("", |n| n.1) {
+        "go" | "css" | "scss" => (0x5cc8e6, 0x0e7490),
+        "ts" | "tsx" | "py" | "c" | "h" | "cpp" => (0x6ea8fe, 0x2459c4),
+        "js" | "jsx" | "mjs" | "cjs" | "json" => (0xe8c95a, 0x8a6100),
+        "rs" | "html" | "swift" | "java" | "kt" => (0xff9a5c, 0xb8500f),
+        "sh" | "vue" | "yml" | "yaml" | "toml" => (0x7fd0a0, 0x1c7a45),
+        "png" | "jpg" | "jpeg" | "gif" | "svg" | "webp" => (0xc79bff, 0x7a3fc0),
+        _ => return t.mute,
+    };
+    rune::Color::srgb(if t.dark { dark } else { light })
+}
+
 fn tree(t: &'static Theme, dirs: &HashMap<String, Vec<Node>>, open: &BTreeSet<String>, at: &str, depth: usize, out: &mut Vec<El>) {
     for n in dirs.get(at).into_iter().flatten() {
         let on = n.dir && open.contains(&n.path);
         let path = n.path.clone();
         let mut r = row().key(n.path.clone()).w_full().h(28.0).pl(8.0 + 16.0 * depth as f32).pr(8.0).gap(6.0).center_y().radius(6.0).hover(t.hover);
-        r = if n.dir { r.child(icon(if on { &icons::DOWN } else { &icons::RIGHT }, 12.0).color(t.mute)) } else { r.child(el().size(12.0, 12.0)) };
-        r = r.child(text(n.name.as_str()).font(BODY).color(if n.dir { t.sub } else { t.fg }).grow(1.0).truncate());
+        r = if n.dir {
+            r.child(icon(&icons::RIGHT, 12.0).icon_rotation(if on { std::f32::consts::FRAC_PI_2 } else { 0.0 }).color(t.mute)).child(icon(&icons::FOLDER_BLUE, 16.0))
+        } else {
+            r.child(el().size(12.0, 12.0)).child(icon(file_icon(&n.name), 16.0).color(kind(t, &n.name)))
+        };
+        r = r.child(text(n.name.as_str()).font(BODY).color(t.fg).grow(1.0).truncate());
         let dir = n.dir;
         out.push(r.on_press(move |s: &mut Ui| if dir { s.toggle_dir(&path) } else { s.open_file(Some(&path)) }));
         if on {
