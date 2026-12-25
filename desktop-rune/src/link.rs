@@ -53,7 +53,7 @@ fn start(name: &str, f: impl FnOnce() + Send + 'static) {
 #[derive(Clone)]
 pub struct Link {
     port: u16,
-    ui: AppHandle<Ui>,
+    pub ui: AppHandle<Ui>,
     /// What is typed at terminals, sent in the order it was typed.
     typed: Queue<(String, Input)>,
 }

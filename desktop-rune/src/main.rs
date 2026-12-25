@@ -33,7 +33,6 @@ fn main() {
         return;
     }
     let spec = AppSpec::<Ui> {
-        setup: Some(Ui::set_waker),
         min_size: Some((720.0, 480.0)),
         #[cfg(feature = "dev")]
         scenes: scenes::ALL,

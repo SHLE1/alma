@@ -282,9 +282,9 @@ func (s *Service) image(w http.ResponseWriter, r *http.Request, _ []byte, _ bool
 		end(w, http.StatusNotFound)
 		return nil
 	}
-	// send ignores a path with a dot-folder in it (a 404 page from
-	// Express's final handler), and a folder goes on to the next route.
-	if err != nil || !st.Mode().IsRegular() || containsDotFile(file) {
+	// The name is checked, and the folder is this server's own, a dot-folder
+	// (~/.config) or not.
+	if err != nil || !st.Mode().IsRegular() {
 		return httpx.ErrDefer
 	}
 	f, err := os.Open(file)
