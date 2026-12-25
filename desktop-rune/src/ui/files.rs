@@ -81,7 +81,7 @@ impl Ui {
                 && *p == want
             {
                 let text = r.ok().and_then(|v| v.get("content").and_then(Value::as_str).map(str::to_owned)).unwrap_or_default();
-                *t = Some(FileText { lines: text.lines().map(str::to_owned).collect() });
+                *t = Some(FileText { colours: crate::code::colours(&want, &text), lines: text.lines().map(str::to_owned).collect() });
             }
         });
     }

@@ -19,6 +19,7 @@ mod acts;
 mod complete;
 mod compose;
 mod files;
+mod find;
 mod helper;
 mod keys;
 mod health;
@@ -27,6 +28,7 @@ mod pictures;
 mod queue;
 mod session;
 
+pub use find::{Find, matches};
 pub use helper::Helper;
 pub use acts::{Acts, Found, Rewind};
 #[cfg(feature = "dev")]
@@ -140,6 +142,8 @@ pub struct Diff {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct FileText {
     pub lines: Vec<String>,
+    /// Each line's colours; none when its language isn't known.
+    pub colours: Vec<Vec<rune_kit_core::syntax::Highlight>>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -189,6 +193,8 @@ pub struct Ui {
     pub suggestion: String,
     pub children: Vec<Child>,
     pub panel: Option<Panel>,
+    /// Words being looked for in the conversation.
+    pub find: Option<Find>,
 
     pub drafts: HashMap<String, TextEdit>,
     /// Waiting messages open in the composer, by session.
@@ -599,6 +605,7 @@ impl Ui {
         self.suggestion.clear();
         self.children.clear();
         self.panel = None;
+        self.find = None;
         self.menu = None;
         self.error.clear();
         self.acts.leave();

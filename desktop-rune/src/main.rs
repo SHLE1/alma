@@ -8,6 +8,7 @@ mod agents;
 mod ansi;
 mod chat;
 mod clock;
+mod code;
 mod complete;
 mod icons;
 mod link;

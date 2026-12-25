@@ -38,6 +38,7 @@ line!(HALF, r#"<path d="M8 1.8 13 3.8V8c0 3.2-2.2 5.2-5 6.3C5.2 13.2 3 11.2 3 8V
 line!(OPEN, r#"<path d="M8 1.8 13 3.8V8c0 3.2-2.2 5.2-5 6.3C5.2 13.2 3 11.2 3 8V3.8z"/><path d="M2 2l12 12"/>"#);
 line!(UP, r#"<path d="M8 13V3M4 7l4-4 4 4"/>"#);
 line!(ABOVE, r#"<path d="M4 10l4-4 4 4"/>"#);
+line!(TRASH, r#"<path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5"/>"#);
 line!(DOWN, r#"<path d="M4 6l4 4 4-4"/>"#);
 line!(RIGHT, r#"<path d="M6 4l4 4-4 4"/>"#);
 line!(BRANCH, r#"<circle cx="4.5" cy="4" r="1.6"/><circle cx="4.5" cy="12" r="1.6"/><circle cx="11.5" cy="5.5" r="1.6"/><path d="M4.5 5.6v4.8M11.5 7.1c0 2.4-3 2.4-7 3.3"/>"#);

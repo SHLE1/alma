@@ -11,6 +11,8 @@ use crate::net;
 pub struct Acts {
     pub rename: Option<Rename>,
     pub rewind: Option<Rewind>,
+    /// The session asked about before it is deleted; empty when none is.
+    pub deleting: String,
     /// A fork is on its way; the next waits for it.
     pub forking: bool,
     /// The row whose words were just copied.

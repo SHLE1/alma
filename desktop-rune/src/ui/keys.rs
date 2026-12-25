@@ -22,6 +22,7 @@ impl Ui {
                 self.hide_side = false;
                 tx.focus_when_shown("search", false);
             }
+            Key::Command('f') if self.place == Place::Chat => self.open_find(tx),
             Key::Command('b') => self.hide_side = !self.hide_side,
             Key::Command('j') => self.toggle_term(tx),
             Key::Command(',') => self.go(Place::Settings, tx),

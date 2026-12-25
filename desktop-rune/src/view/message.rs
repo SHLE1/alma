@@ -56,10 +56,10 @@ fn small(t: &'static Theme, key: &'static str, i: &'static rune::Icon, name: &'s
     row().key(key).size(24.0, 24.0).radius(6.0).center().hover(t.hover).press(t.hover).help(name).label(name).child(icon(i, 14.0).color(t.mute))
 }
 
-pub fn rewind_dialog(s: &Ui, t: &'static Theme) -> Option<El> {
-    let Rewind { code, busy, .. } = s.acts.rewind.as_ref()?;
-    let mut body = col()
-        .key("rewind-dialog")
+/// A question over the whole window, and its buttons.
+fn dialog(t: &'static Theme, key: &'static str, title: &str, close: fn(&mut Ui)) -> El {
+    col()
+        .key(key)
         .w(420.0)
         .px(20.0)
         .py(18.0)
@@ -69,9 +69,33 @@ pub fn rewind_dialog(s: &Ui, t: &'static Theme) -> Option<El> {
         .border(1.0, t.line)
         .shadow(12.0, 40.0, rune::Color { a: 0.2, ..rune::Color::srgb(0) })
         .role("dialog")
-        .label("从这里重新编辑")
-        .modal(true, Ui::close_rewind)
-        .child(text("从这里重新编辑？").font(STRONG).color(t.fg))
+        .label(title.to_owned())
+        .modal(true, close)
+        .child(text(title.to_owned()).font(STRONG).color(t.fg))
+}
+
+fn over(body: El) -> El {
+    row().key("dialog-over").absolute(0.0, 0.0).w_full().h_full().center().raise().fill(rune::Color { a: 0.28, ..rune::Color::srgb(0) }).child(body)
+}
+
+pub fn delete_dialog(s: &Ui, t: &'static Theme) -> Option<El> {
+    let p = s.pane(&s.acts.deleting)?;
+    fn close(s: &mut Ui) {
+        s.acts.deleting.clear();
+    }
+    let bar = row()
+        .w_full()
+        .pt(8.0)
+        .gap(8.0)
+        .justify_end()
+        .child(button(t, "cancel", "取消", false).on_press(close))
+        .child(button(t, "delete", "删除", true).autofocus().on_press(|s: &mut Ui, tx: &mut Tx| s.delete(tx)));
+    Some(over(dialog(t, "delete-dialog", "删除这个会话？", close).child(text(p.title().to_owned()).font(BODY).color(t.sub).truncate()).child(bar)))
+}
+
+pub fn rewind_dialog(s: &Ui, t: &'static Theme) -> Option<El> {
+    let Rewind { code, busy, .. } = s.acts.rewind.as_ref()?;
+    let mut body = dialog(t, "rewind-dialog", "从这里重新编辑？", Ui::close_rewind)
         .child(text("这条消息回到输入框，之后的对话会移除").font(BODY).color(t.sub));
     // Its room is there before the answer is.
     let lost = code.map(|c| format!("代码有 {} 个文件可以还原，包括你自己的改动  +{} −{}", c.files, c.add, c.del)).unwrap_or_default();
@@ -84,5 +108,5 @@ pub fn rewind_dialog(s: &Ui, t: &'static Theme) -> Option<El> {
         .child(button(t, "cancel", "取消", false).disabled(*busy).on_press(Ui::close_rewind))
         .child(button(t, "with-code", "连同代码", false).disabled(*busy || code.is_none()).opacity(if code.is_some() { 1.0 } else { 0.4 }).on_press(|s: &mut Ui| s.rewind(true)))
         .child(button(t, "chat-only", if *busy { "回退中" } else { "只回退对话" }, true).disabled(*busy).autofocus().on_press(|s: &mut Ui| s.rewind(false)));
-    Some(row().key("rewind-over").absolute(0.0, 0.0).w_full().h_full().center().raise().fill(rune::Color { a: 0.28, ..rune::Color::srgb(0) }).child(body.child(bar)))
+    Some(over(body.child(bar)))
 }

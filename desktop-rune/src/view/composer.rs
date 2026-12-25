@@ -248,7 +248,14 @@ fn menus(s: &Ui, t: &'static Theme, new: bool, agent: &str) -> Option<El> {
         Menu::Project => up("project", 220.0)
             .children(s.snap.workspaces.iter().map(|w| {
                 let id = w.workspace_id.clone();
-                item(t, format!("in-{id}"), &icons::FOLDER, project_name(w), id == s.fresh.workspace).on_press(move |s: &mut Ui| {
+                let e = item(t, format!("in-{id}"), &icons::FOLDER, project_name(w), id == s.fresh.workspace);
+                // One with sessions stays: closing it would close them.
+                let bare = !s.snap.panes.iter().any(|p| p.workspace_id == id);
+                let e = e.hover_group().children(bare.then(|| {
+                    let id = id.clone();
+                    row().key("drop").size(24.0, 24.0).radius(6.0).center().hover(t.fill).group_opacity(0.0, 1.0).help("移除").label("移除").child(icon(&icons::CLOSE, 14.0).color(t.mute)).on_press(move |s: &mut Ui| s.drop_project(&id))
+                }));
+                e.on_press(move |s: &mut Ui| {
                     s.fresh.workspace = id.clone();
                     s.load_models();
                     s.menu = None;

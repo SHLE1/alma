@@ -39,12 +39,14 @@ pub fn view(s: &Ui, p: &Panel, t: &'static Theme) -> El {
                         18.0,
                         |_: &Ui, i| Cow::Owned(i.to_string()),
                         move |s: &Ui, i| {
-                            let l = if let Some(Panel::Files { file: Some((_, Some(x))), .. }) = &s.panel { x.lines.get(i) } else { None };
+                            let x = if let Some(Panel::Files { file: Some((_, x)), .. }) = &s.panel { x.as_ref() } else { None };
+                            let l = x.and_then(|x| x.lines.get(i));
+                            let marks = x.and_then(|x| x.colours.get(i)).map_or(&[][..], Vec::as_slice);
                             row()
                                 .w_full()
                                 .gap(12.0)
                                 .child(text((i + 1).to_string()).font(CODE).color(t.mute).min_w(32.0))
-                                .child(text(l.cloned().unwrap_or_default()).font(CODE).color(t.fg).grow(1.0).shrink().wrap().selectable(true))
+                                .child(crate::code::painted(l.map_or("", String::as_str), marks, 0, t.dark).font(CODE).color(t.fg).grow(1.0).shrink().wrap().selectable(true))
                         },
                     )
                     .virtual_rows_version((path, lines)),

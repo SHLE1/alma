@@ -3,13 +3,15 @@
 use std::borrow::Cow;
 
 use rune::{Align, Cycle, El, GrowthSpec, ScrollSpec, Side, SurfaceFit, Tx, col, el, icon, row, text};
+use rune::text::TextHighlight;
+use rune_kit_core::markdown::Highlight;
 use rune_kit_core::{Markdown, MarkdownStyle};
 
 use super::{button, message};
 use crate::chat::{Body, Chat, Load, Row, Step, Turn};
 use crate::icons;
 use crate::theme::*;
-use crate::ui::{SIDE, Ui};
+use crate::ui::{SIDE, Ui, matches};
 
 const WIDTH: f32 = 760.0;
 const SAME: f32 = 16.0;
@@ -55,7 +57,7 @@ pub fn view(s: &Ui, t: &'static Theme) -> El {
                 row().w_full().px(24.0).pt(over).justify_center().children(e.map(|e| col().grow(1.0).shrink().max_w(WIDTH).child(e)))
             },
         )
-        .virtual_rows_version((&c.pane, c.rev, s.pictures_in(), message::version(s)));
+        .virtual_rows_version((&c.pane, c.rev, s.pictures_in(), message::version(s), s.find.as_ref().map(|f| (s.sought().to_owned(), f.at))));
     let turn = s.turn().map(|n| row().key("turn").w_full().px(24.0).pt(20.0).justify_center().child(col().grow(1.0).shrink().max_w(WIDTH).child(busy(t, n, s.now()))));
     let area = area.pt(20.0).pb(18.0).scroll(ScrollSpec::stick_bottom()).on_scroll_tail_gap(200.0, |s: &mut Ui, away| s.away = away).child(list).children(turn);
     let down = s.away.then(|| {
@@ -134,7 +136,11 @@ fn line(s: &Ui, t: &'static Theme, r: &Row, aside: bool) -> El {
         Body::User { text: said, images } => {
             let mut b = col().self_end().max_w(560.0).px(14.0).py(10.0).gap(6.0).radius(16.0).fill(t.fill);
             if !said.is_empty() {
-                b = b.child(text(said.as_str()).font(PROSE.lh(22.0)).color(t.fg).wrap().selectable(true));
+                let marks = marks(s, r, aside).into_iter().filter_map(|(at, now)| {
+                    let h = TextHighlight::new(at.first()?.clone(), t.select);
+                    Some(if now { h.ring(t.sub, 1.0).key("find-now") } else { h })
+                });
+                b = b.child(text(said.as_str()).font(PROSE.lh(22.0)).color(t.fg).wrap().selectable(true).text_highlights(marks));
             }
             if !images.is_empty() {
                 b = b.child(row().gap(8.0).flex_wrap().children(images.iter().map(|u| picture(s, t, u))));
@@ -146,15 +152,23 @@ fn line(s: &Ui, t: &'static Theme, r: &Row, aside: bool) -> El {
             .streaming_motion(false)
             .selectable(true)
             .wrap_anywhere(true)
-            .on_link_tx(|_: &mut Ui, url, tx| {
-                if url.starts_with("https://") || url.starts_with("http://") {
-                    let _ = tx.open_url(url);
-                }
-            })
+            .highlights(marks(s, r, aside).into_iter().map(|(at, now)| (at, if now { Highlight::current().key("find-now") } else { Highlight::new() })))
+            .on_link_tx(|s: &mut Ui, url, tx| s.follow(url, tx))
             .render(&prose(t)),
         Body::Note(note) => text(crate::chat::clip(note, 12)).font(SMALL.lh(18.0)).color(t.mute).wrap().selectable(true),
         Body::Work { line, running, steps } => work(s, t, &r.key, line, *running, steps, aside),
     }
+}
+
+/// What is looked for in this row, and whether it is the match that is on.
+fn marks(s: &Ui, r: &Row, aside: bool) -> Vec<(Vec<std::ops::Range<usize>>, bool)> {
+    let (Some(f), false) = (s.find.as_ref().filter(|_| !s.sought().is_empty()), aside) else { return vec![] };
+    let mine = matches(r, s.sought());
+    if mine.is_empty() {
+        return vec![];
+    }
+    let on = s.hits().get(f.at).filter(|(i, _)| s.chat.rows[*i].key == r.key).map(|h| h.1);
+    mine.into_iter().enumerate().map(|(n, m)| (m, on == Some(n))).collect()
 }
 
 /// Its room is kept from the start, so that the text under it stays put.
@@ -214,7 +228,7 @@ fn step(s: &Ui, t: &'static Theme, p: &Step, aside: bool) -> El {
     let head = head.on_press(move |s: &mut Ui| s.toggle_row(aside, &k));
     let mut e = col().w_full().gap(4.0).child(head);
     if open && !p.diff.is_empty() {
-        e = e.child(super::diff::view(t, &p.diff));
+        e = e.child(super::diff::view(t, first, &p.diff));
     }
     if open && (p.diff.is_empty() || p.failed) {
         let whole = if p.what.lines().count() > 1 { format!("{}\n\n{}", p.what, p.detail) } else { p.detail.clone() };

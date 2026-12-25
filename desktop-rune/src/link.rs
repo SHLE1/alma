@@ -246,8 +246,11 @@ impl Link {
         let p = pane.to_owned();
         self.get(format!("/api/herdr/chat?pane={}&limit=60&before={before}", enc(pane)), move |s, r, _| {
             s.loading_older = false;
+            let had = s.hits().len();
             if let (Ok(v), Some(c)) = (r, s.chat_of(&p)) {
                 c.prepend(Page::read(&v));
+                s.keep_hit(had);
+                s.older_for_find();
             }
         });
     }

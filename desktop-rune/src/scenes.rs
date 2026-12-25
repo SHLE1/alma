@@ -279,7 +279,7 @@ fn file(s: &mut Ui) {
     files(s);
     let text = "package relay\n\nimport \"time\"\n\n// Backoff waits longer after each failure.\ntype Backoff struct {\n\tmin, max, wait time.Duration\n}\n";
     if let Some(Panel::Files { file, .. }) = &mut s.panel {
-        *file = Some(("internal/relay/backoff.go".into(), Some(FileText { lines: text.lines().map(str::to_owned).collect() })));
+        *file = Some(("internal/relay/backoff.go".into(), Some(FileText { colours: crate::code::colours("a.go", text), lines: text.lines().map(str::to_owned).collect() })));
     }
 }
 

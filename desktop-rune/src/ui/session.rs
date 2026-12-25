@@ -29,6 +29,34 @@ impl Ui {
         });
     }
 
+    /// Gone from Alma for good. What the agent keeps of it stays its own.
+    pub fn delete(&mut self, tx: &mut Tx) {
+        let pane = std::mem::take(&mut self.acts.deleting);
+        let Some(l) = self.link.clone().filter(|_| !pane.is_empty()) else { return };
+        if self.sel == pane {
+            self.go(Place::New, tx);
+        }
+        l.post("/api/herdr/delete", json!({"pane": pane}), |s, r, _| {
+            s.report(r);
+            s.load_archive();
+        });
+    }
+
+    /// Takes a project without sessions off the list; its folder stays.
+    pub fn drop_project(&mut self, id: &str) {
+        let Some(l) = &self.link else { return };
+        let id = id.to_owned();
+        l.rpc("workspace.close", json!({"workspace_id": id}), move |s, r, _| {
+            if r.is_ok() {
+                s.snap.workspaces.retain(|w| w.workspace_id != id);
+                if s.fresh.workspace == id {
+                    s.fresh.workspace = s.snap.workspaces.first().map(|w| w.workspace_id.clone()).unwrap_or_default();
+                }
+            }
+            s.report(r);
+        });
+    }
+
     pub fn reopen(&mut self, id: &str) {
         let Some(l) = &self.link else { return };
         l.post("/api/herdr/archive/reopen", json!({"id": id}), |s, r, tx| {

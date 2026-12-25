@@ -4,6 +4,7 @@ mod complete;
 mod composer;
 mod message;
 mod diff;
+mod find;
 mod model;
 mod panel;
 mod queue;
@@ -46,7 +47,7 @@ pub fn root(s: &Ui, cx: &mut Cx<Ui>) -> El {
         Place::Settings => "settings",
         _ => "session",
     }).grow(1.0).shrink().h_full().fill(t.main));
-    all.children(message::rewind_dialog(s, t))
+    all.children(message::rewind_dialog(s, t)).children(message::delete_dialog(s, t))
 }
 
 fn new(s: &Ui, t: &'static Theme, lead: f32) -> El {
@@ -66,7 +67,7 @@ fn session(s: &Ui, cx: &mut Cx<Ui>, t: &'static Theme, lead: f32, trail: f32) ->
     let body = if s.place == Place::Term {
         term::view(s, cx, t)
     } else {
-        col().grow(1.0).min_h(0.0).w_full().child(talk::view(s, t)).child(
+        col().grow(1.0).min_h(0.0).w_full().child(talk::view(s, t)).children(find::bar(s, t)).child(
             row().w_full().px(24.0).pb(20.0).justify_center().child(col().grow(1.0).shrink().max_w(760.0).gap(8.0).children(composer::above(s, t)).child(composer::view(s, t))),
         )
     };
@@ -139,7 +140,12 @@ fn session_menu(s: &Ui, t: &'static Theme, m: El, pane: &str, side: bool) -> El 
         m = m.child(item(t, "fork", &icons::FORK, "分叉", false).on_press(move |s: &mut Ui| s.fork(&of, None)));
     }
     let of = id();
-    m.child(item(t, "archive", &icons::DONE, "已处理", false).on_press(move |s: &mut Ui, tx: &mut Tx| s.archive(&of, tx)))
+    m = m.child(item(t, "archive", &icons::DONE, "已处理", false).on_press(move |s: &mut Ui, tx: &mut Tx| s.archive(&of, tx)));
+    let of = id();
+    m.child(item(t, "delete", &icons::TRASH, "删除", false).on_press(move |s: &mut Ui| {
+        s.menu = None;
+        s.acts.deleting = of.clone();
+    }))
 }
 
 /// Shown where the sidebar would have it, when the sidebar is away.
