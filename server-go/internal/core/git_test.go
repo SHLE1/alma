@@ -42,7 +42,8 @@ func repo(t *testing.T) string {
 }
 
 func TestChanges(t *testing.T) {
-	_, list, err := changes(context.Background(), repo(t))
+	dir := repo(t)
+	list, err := changes(context.Background(), &span{root: dir, from: base(context.Background(), dir)})
 	if err != nil {
 		t.Fatal(err)
 	}

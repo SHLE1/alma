@@ -230,7 +230,7 @@ fn step(s: &Ui, t: &'static Theme, p: &Step, aside: bool) -> El {
     let head = head.on_press(move |s: &mut Ui| s.toggle_row(aside, &k));
     let mut e = col().w_full().gap(4.0).child(head);
     if open && !p.diff.is_empty() {
-        e = e.child(super::diff::view(t, first, &p.diff));
+        e = e.child(super::diff::view(t, first, &p.diff, None));
     }
     if open && (p.diff.is_empty() || p.failed) {
         let whole = if p.what.lines().count() > 1 { format!("{}\n\n{}", p.what, p.detail) } else { p.detail.clone() };

@@ -41,6 +41,7 @@ pub fn bar(s: &Ui, t: &'static Theme) -> Option<El> {
 /// The menus of `bar` and of the panels.
 pub fn menus(s: &Ui, t: &'static Theme) -> Option<El> {
     match s.menu? {
+        Menu::Span => super::remark::spans(s, t),
         Menu::Git => {
             let steps = s.standing()?.steps();
             Some(menu(t, "git-more", Side::Bottom, Align::End, 150.0).children(steps.into_iter().map(|step| {

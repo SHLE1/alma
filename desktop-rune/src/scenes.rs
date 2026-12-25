@@ -12,7 +12,7 @@ use crate::link::archived;
 use crate::model::{Page, Snapshot, read, read_list};
 use crate::theme::TERM;
 use crate::ui::prefs::{Command, Page as Tab};
-use crate::ui::{Deed, Diff, FileText, Git, Lost, Menu, Node, Online, Panel, Permission, Place, Rename, Rewind, TERM_LINE, TERM_SIZE, Ui};
+use crate::ui::{Past, Remark, Span, Spans, Deed, Diff, FileText, Git, Lost, Menu, Node, Online, Panel, Permission, Place, Rename, Rewind, TERM_LINE, TERM_SIZE, Ui};
 
 pub const ALL: &[(&str, fn(&mut Ui))] = &[
     ("chat", chat),
@@ -31,6 +31,9 @@ pub const ALL: &[(&str, fn(&mut Ui))] = &[
     ("later", later),
     ("lead", lead),
     ("changes", changes),
+    ("spans", spans),
+    ("remark", remark),
+    ("remark-file", remark_file),
     ("git", git),
     ("git-where", git_where),
     ("commit", commit),
@@ -289,6 +292,27 @@ fn changes(s: &mut Ui) {
     ]}));
     let lines = ["@@ -10,4 +10,5 @@ func Error(", " \tif msg == \"\" {", "-\t\treturn", "+\t\tmsg = i18n.T(\"unknown\")", "+\t\tlog.Print(err)", " \t}"].map(String::from).to_vec();
     s.panel = Some(Panel::Changes { of, open: Some(("internal/ui/toast.go".into(), Diff { lines: Some(lines), truncated: false })) });
+}
+
+fn spans(s: &mut Ui) {
+    changes(s);
+    let ago = |m: f64| s.now() - m * 60_000.0;
+    s.git.spans = Spans {
+        turns: vec![Past { id: "b".into(), text: "再补一个测试".into(), at: ago(4.0) }, Past { id: "a".into(), text: "错误提示有三种写法，统一成一种。".into(), at: ago(22.0) }],
+        commits: vec![Past { id: "c1".into(), text: "Say what failed, not only that it did".into(), at: ago(51.0) }, Past { id: "c2".into(), text: "One toast for every error".into(), at: ago(70.0) }],
+    };
+    s.git.span = Span { of: "turn:a".into(), text: s.git.spans.turns[1].text.clone() };
+    s.menu = Some(Menu::Span);
+}
+
+fn remark(s: &mut Ui) {
+    commit(s);
+    s.git.remark = Some(Remark { path: "internal/ui/toast.go".into(), from: 3, to: 4, text: TextEdit::new("日志里带上 msg"), ..Remark::default() });
+}
+
+fn remark_file(s: &mut Ui) {
+    file(s);
+    s.git.remark = Some(Remark { path: "internal/relay/backoff.go".into(), file: true, from: 5, to: 6, ..Remark::default() });
 }
 
 fn git(s: &mut Ui) {
