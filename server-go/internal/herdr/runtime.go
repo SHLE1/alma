@@ -1123,7 +1123,7 @@ func (r *Runtime) panePermissionMode(paneID string, p *jsonx.Object) string {
 			}
 			if trMode != "" {
 				if baseMode == PermissionModeAsk {
-					if trMode == PermissionModeAuto || trMode == PermissionModeBypass {
+					if trMode != PermissionModeAsk {
 						return trMode
 					}
 				} else {
