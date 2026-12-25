@@ -29,6 +29,9 @@ func claudeArgs(args []string) []string {
 // liveKeep is how long a reply that never reached its transcript is kept.
 const liveKeep = 10 * time.Minute
 
+// liveLate is how long after its last line a reply counts as finished.
+const liveLate = 15 * time.Second
+
 type liveReply struct {
 	id, text string
 	at       time.Time
@@ -92,6 +95,11 @@ func (c *ChatStream) sendLive() {
 	if r.text == "" || r.id == c.liveID && len(r.text) == c.liveLen {
 		return
 	}
+	// A reader that comes late has a finished reply from the transcript.
+	late := c.liveID == "" && time.Since(r.at) > liveLate
 	c.liveID, c.liveLen = r.id, len(r.text)
+	if late {
+		return
+	}
 	c.out(obj("type", "live", "id", r.id, "text", r.text))
 }

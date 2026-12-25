@@ -26,7 +26,10 @@ pub fn rows(s: &Ui, t: &'static Theme) -> Vec<El> {
         }
         let act = |key: &'static str, i: &'static Icon, name: &'static str, f: fn(&mut Ui, &str)| {
             let id = q.id.clone();
-            tool(t, key, i, name).on_press(move |s: &mut Ui| f(s, &id))
+            tool(t, key, i, name).on_press(move |s: &mut Ui, tx: &mut Tx| {
+                f(s, &id);
+                tx.focus("composer", false);
+            })
         };
         let (id, words) = (q.id.clone(), q.text.clone());
         let mut r = r;

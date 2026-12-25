@@ -157,15 +157,18 @@ impl Ui {
         tx.focus_when_shown("later-time", false);
     }
 
-    /// `at` for what is written, or for the message that has a time already.
+    /// A session has one message with a time (alma-core keeps no more): `at`
+    /// is for that one, or else for what is written.
     pub fn send_later(&mut self, at: i64) {
         self.menu = None;
-        let text = if self.editing().is_some() { String::new() } else { self.draft().text.trim().to_owned() };
+        let Some(set) = self.current().map(|p| p.scheduled_send.text.clone()) else { return };
+        if !set.is_empty() {
+            return self.schedule(set, at);
+        }
+        let text = self.draft().text.trim().to_owned();
         if !text.is_empty() {
             self.draft().clear();
             self.schedule(text, at);
-        } else if let Some(t) = self.current().map(|p| p.scheduled_send.text.clone()).filter(|t| !t.is_empty()) {
-            self.schedule(t, at);
         }
     }
 

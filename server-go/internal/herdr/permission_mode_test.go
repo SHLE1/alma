@@ -94,18 +94,18 @@ func TestPermissionModeDetectionAndApply(t *testing.T) {
 		want  []string
 	}{
 		{"claude", []string{"--model", "opus"}, PermissionModeBypass, []string{"--dangerously-skip-permissions", "--model", "opus"}},
-		{"claude", []string{"--dangerously-skip-permissions", "--model", "opus", "--permission-mode", "bypassPermissions"}, PermissionModeAsk, []string{"--model", "opus"}},
-		{"claude", []string{"--permission-mode", "auto", "--model", "opus"}, PermissionModeAsk, []string{"--model", "opus"}},
+		{"claude", []string{"--dangerously-skip-permissions", "--model", "opus", "--permission-mode", "bypassPermissions"}, PermissionModeAsk, []string{"--permission-mode", "default", "--model", "opus"}},
+		{"claude", []string{"--permission-mode", "auto", "--model", "opus"}, PermissionModeAsk, []string{"--permission-mode", "default", "--model", "opus"}},
 		{"claude", []string{"--permission-mode=auto", "--model", "opus"}, PermissionModeBypass, []string{"--dangerously-skip-permissions", "--model", "opus"}},
 		{"claude", []string{"--dangerously-skip-permissions", "--permission-mode=plan", "--model", "opus"}, PermissionModeAuto, []string{"--permission-mode", "auto", "--model", "opus"}},
 		{"codex", []string{"--yolo", "-a", "on-request", "-s", "read-only", "-m", "gpt-5"}, PermissionModeAuto, []string{"--approve-for-me", "-m", "gpt-5"}},
-		{"codex", []string{"--approve-for-me", "-m", "gpt-5"}, PermissionModeAsk, []string{"-m", "gpt-5"}},
+		{"codex", []string{"--approve-for-me", "-m", "gpt-5"}, PermissionModeAsk, []string{"-a", "on-request", "-s", "workspace-write", "-m", "gpt-5"}},
 		{"pi", []string{"--model", "opus"}, PermissionModeAuto, []string{"--model", "opus"}},
 		{"claude", []string{"--permission-mode", "plan", "--model", "opus"}, PermissionModeAsk, []string{"--permission-mode", "plan", "--model", "opus"}},
 		{"codex", []string{"-m", "gpt-5", "--full-auto", "--approve-for-me", "-a", "on-request", "-s", "workspace-write"}, PermissionModeBypass, []string{"--dangerously-bypass-approvals-and-sandbox", "-m", "gpt-5"}},
 		{"codex", []string{"-m", "gpt-5", "-c", "approval_policy=auto", "--config=sandbox_mode=workspace-write", "-c", "features.guardian_approval=true", "-c", "model=o3"}, PermissionModeBypass, []string{"--dangerously-bypass-approvals-and-sandbox", "-m", "gpt-5", "-c", "model=o3"}},
 		{"codex", []string{"-c=approval_policy=auto", "--config", "sandbox_mode=read-only", "-c=features.guardian_approval=true", "--config=model=gpt-5"}, PermissionModeBypass, []string{"--dangerously-bypass-approvals-and-sandbox", "--config=model=gpt-5"}},
-		{"codex", []string{"--dangerously-bypass-approvals-and-sandbox", "--yolo", "-a", "never", "-c", "approval_policy=never", "-c", "model=o3", "-m", "gpt-5"}, PermissionModeAsk, []string{"-c", "model=o3", "-m", "gpt-5"}},
+		{"codex", []string{"--dangerously-bypass-approvals-and-sandbox", "--yolo", "-a", "never", "-c", "approval_policy=never", "-c", "model=o3", "-m", "gpt-5"}, PermissionModeAsk, []string{"-a", "on-request", "-s", "workspace-write", "-c", "model=o3", "-m", "gpt-5"}},
 		{"agy", []string{"--model", "m1", "--mode", "plan"}, PermissionModeBypass, []string{"--dangerously-skip-permissions", "--model", "m1"}},
 		{"agy", []string{"--dangerously-skip-permissions", "--mode", "auto", "--model", "m1"}, PermissionModeAsk, []string{"--model", "m1"}},
 		{"agy", []string{"--dangerously-skip-permissions", "--mode", "plan", "--model", "m1"}, PermissionModeAsk, []string{"--mode", "plan", "--model", "m1"}},
@@ -274,7 +274,7 @@ func TestSleepSetPermissionModeAndRoute(t *testing.T) {
 	if got := sl.PermissionMode("hc:t1"); got != PermissionModeAsk {
 		t.Fatalf("sleeping back to ask: got %q, want ask", got)
 	}
-	if got := strsOf(sl.Get("hc:t1").Val("args")); !slices.Equal(got, []string{"--model", "opus"}) {
+	if got := strsOf(sl.Get("hc:t1").Val("args")); !slices.Equal(got, []string{"--permission-mode", "default", "--model", "opus"}) {
 		t.Fatalf("sleeping args after ask: %v", got)
 	}
 }
@@ -294,7 +294,7 @@ func TestPermissionModeRouteLiveRestartAndFreshPane(t *testing.T) {
 			session:  "claude-sess-auto",
 			argv:     []any{"claude", "--permission-mode", "auto", "--model", "opus"},
 			mode:     "ask",
-			wantArgs: []string{"--model", "opus", "--resume", "claude-sess-auto"},
+			wantArgs: []string{"--permission-mode", "default", "--model", "opus", "--resume", "claude-sess-auto"},
 		},
 		{
 			name:     "claude auto -> bypass",

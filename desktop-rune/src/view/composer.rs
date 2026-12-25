@@ -41,14 +41,19 @@ fn ask(s: &Ui, t: &'static Theme, p: &Prompt) -> El {
         head = head.child(text(crate::chat::clip(what, 12)).font(CODE.lh(20.0)).color(t.fg).wrap().selectable(true));
     } else {
         if !p.question.is_empty() {
-            head = head.child(text(p.question.as_str()).font(PROSE).color(t.fg).wrap());
+            head = head.child(text(asked(&p.question)).font(PROSE).color(t.fg).wrap());
         }
         if !c.detail.is_empty() {
             head = head.child(text(crate::chat::clip(&c.detail.join("\n"), 8)).font(SMALL.lh(18.0)).color(t.mute).wrap());
         }
     }
     let mut e = col().key("ask").w_full().pt(14.0).px(6.0).pb(6.0).radius(18.0).fill(t.card).border(1.0, t.line).child(head);
-    for (i, o) in p.options.iter().enumerate() {
+    let mut options: Vec<_> = p.options.iter().enumerate().collect();
+    // Claude Code puts leaving first; nobody opens a folder to leave it.
+    if asked(&p.question) != p.question {
+        options.sort_by_key(|(_, o)| o.label.starts_with("No"));
+    }
+    for (at, (i, o)) in options.into_iter().enumerate() {
         let n = o.number.clone();
         let on = s.picked.contains(&n);
         let mut r = row()
@@ -60,12 +65,12 @@ fn ask(s: &Ui, t: &'static Theme, p: &Prompt) -> El {
             .radius(8.0)
             .hover(t.hover)
             .press(t.hover)
-            .child(text(n.as_str()).font(BODY.lh(20.0)).color(t.mute).min_w(9.0))
+            .child(text((at + 1).to_string()).font(BODY.lh(20.0)).color(t.mute).min_w(9.0))
             .child(text(said(&o.label)).font(BODY.lh(20.0)).color(t.fg).grow(1.0).shrink().wrap());
         if on {
             r = r.child(icon(&icons::CHECK, 14.0).color(t.sub));
         }
-        if i == 0 && !p.many() {
+        if at == 0 && !p.many() {
             r = r.fill(t.fill);
         }
         e = e.child(r.on_press(move |s: &mut Ui| s.answer(i)));
@@ -74,6 +79,10 @@ fn ask(s: &Ui, t: &'static Theme, p: &Prompt) -> El {
         e = e.child(row().w_full().justify_end().pt(6.0).child(super::button(t, "submit", "提交", true).on_press(Ui::submit_answers)));
     }
     e
+}
+
+fn asked(q: &str) -> &str {
+    if q.trim() == "Trust this folder?" { "信任这个文件夹？" } else { q }
 }
 
 /// The agents' stock answers in this window's language, with what a lasting
@@ -89,6 +98,8 @@ fn said(label: &str) -> Cow<'_, str> {
         return if what.is_empty() { "始终允许".into() } else { format!("始终允许 {what}").into() };
     }
     match l {
+        "Yes, I trust this folder" => "信任".into(),
+        "No, exit" => "不信任，退出".into(),
         "Yes" | "Yes, proceed" | "Allow" | "Allow once" => "允许".into(),
         "No" | "Deny" | "Reject" => "拒绝".into(),
         "Always allow" | "Allow always" => "始终允许".into(),
@@ -99,7 +110,7 @@ fn said(label: &str) -> Cow<'_, str> {
 
 pub fn view(s: &Ui, t: &'static Theme) -> El {
     let new = s.place == Place::New;
-    let working = !new && s.current().is_some_and(|p| p.agent_status == AgentStatus::Working);
+    let working = s.current().is_some_and(|p| p.agent_status == AgentStatus::Working);
     let empty = rune::TextEdit::default();
     let draft = s.drafts.get(s.draft_key()).unwrap_or(&empty);
     let blank = draft.text.trim().is_empty();
@@ -119,10 +130,14 @@ pub fn view(s: &Ui, t: &'static Theme) -> El {
         .on_input_key(Ui::compose_key);
     let mut bar = row().w_full().center_y().ml(-8.0);
     bar = bar.child(chip(t, "add", None, "", false).label("添加").child(icon(&icons::PLUS, 16.0).color(t.sub)).on_press(|s: &mut Ui| toggle_menu(s, Menu::Add)));
-    let agent = if new { s.fresh.agent.as_str() } else { s.current().map_or("", |p| p.kind()) };
+    let agent = s.agent();
     if !agent.is_empty() {
         let c = chip(t, "agent", Some(icons::agent(agent)), agent_name(agent), new);
         bar = bar.child(if new { c.on_press(|s: &mut Ui| toggle_menu(s, Menu::Agent)) } else { c });
+    }
+    if !s.models.list.is_empty() {
+        let c = chip(t, "model", None, &super::model::name(s), !working);
+        bar = bar.child(if working { c } else { c.on_press(|s: &mut Ui| toggle_menu(s, Menu::Model)) });
     }
     // Before the projects are in, there is none to ask for.
     if new && s.online != Online::Starting {
@@ -131,7 +146,7 @@ pub fn view(s: &Ui, t: &'static Theme) -> El {
     }
     // Pi has no approvals to choose between.
     if agent != "pi" && !agent.is_empty() {
-        let m = if new { s.fresh.mode } else { s.current().map(Permission::of).unwrap_or_default() };
+        let m = s.mode();
         bar = bar.child(chip(t, "permission", Some(mode_icon(m)), m.name(), true).on_press(|s: &mut Ui| toggle_menu(s, Menu::Mode)));
     }
     bar = bar.child(el().grow(1.0));
@@ -206,7 +221,7 @@ fn menus(s: &Ui, t: &'static Theme, new: bool, agent: &str) -> Option<El> {
             }
             m = m.child(item(t, "swarm", &icons::BOARD, "蜂群", false).on_press(|s: &mut Ui, tx: &mut Tx| s.use_skill("alma-code-swarm", tx)));
             if !new {
-                let on = !s.drafts.get(s.draft_key()).is_none_or(|d| d.text.trim().is_empty()) && s.editing().is_none();
+                let on = !s.drafts.get(s.draft_key()).is_none_or(|d| d.text.trim().is_empty()) && s.editing().is_none() && s.current().is_some_and(|p| p.scheduled_send.text.is_empty());
                 m = m.child(row().h(8.0)).child(item(t, "later", &icons::CLOCK, "定时发送", false).opacity(if on { 1.0 } else { 0.4 }).disabled(!on).on_press(|s: &mut Ui, tx: &mut Tx| s.open_later(tx)));
             }
             m
@@ -223,6 +238,7 @@ fn menus(s: &Ui, t: &'static Theme, new: bool, agent: &str) -> Option<El> {
             let pick = a.clone();
             item(t, format!("use-{a}"), icons::agent(a), agent_name(a), *a == s.fresh.agent).on_press(move |s: &mut Ui| {
                 s.fresh.agent = pick.clone();
+                s.load_models();
                 if !s.fresh.mode.fits(&pick) {
                     s.fresh.mode = Permission::Ask;
                 }
@@ -234,16 +250,18 @@ fn menus(s: &Ui, t: &'static Theme, new: bool, agent: &str) -> Option<El> {
                 let id = w.workspace_id.clone();
                 item(t, format!("in-{id}"), &icons::FOLDER, project_name(w), id == s.fresh.workspace).on_press(move |s: &mut Ui| {
                     s.fresh.workspace = id.clone();
+                    s.load_models();
                     s.menu = None;
                 })
             }))
             .child(item(t, "in-new", &icons::ADD_FOLDER, "添加项目", false).on_press(|s: &mut Ui, tx: &mut Tx| s.add_project(tx))),
         Menu::Mode => {
-            let now = if new { s.fresh.mode } else { s.current().map(Permission::of).unwrap_or_default() };
+            let now = s.mode();
             up("permission", 170.0).children(
                 Permission::ALL.into_iter().filter(|m| m.fits(agent)).map(|m| item(t, m.wire(), mode_icon(m), m.name(), m == now).on_press(move |s: &mut Ui| s.set_mode(m))),
             )
         }
+        Menu::Model => super::model::picker(s, t),
         Menu::Session => return None,
     })
 }

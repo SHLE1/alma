@@ -20,11 +20,6 @@ pub struct Complete {
 }
 
 impl Ui {
-    /// The agent the message is for.
-    pub fn agent(&self) -> &str {
-        if self.place == Place::New { &self.fresh.agent } else { self.current().map_or("", Pane::kind) }
-    }
-
     /// The name being typed and what it could be.
     pub fn choices(&self) -> Option<(Typed, Vec<Choice>)> {
         let d = self.drafts.get(self.draft_key())?;

@@ -2,6 +2,7 @@
 
 mod complete;
 mod composer;
+mod model;
 mod panel;
 mod queue;
 mod settings;
@@ -47,7 +48,11 @@ fn new(s: &Ui, t: &'static Theme, lead: f32) -> El {
 }
 
 fn session(s: &Ui, cx: &mut Cx<Ui>, t: &'static Theme, lead: f32, trail: f32) -> El {
-    let shell = s.current().is_none_or(|p| p.kind().is_empty());
+    let shell = s.starting.is_none() && s.current().is_none_or(|p| p.kind().is_empty());
+    // The time a turn has taken moves by the second.
+    if s.turn().is_some() && s.fixed_now.is_none() {
+        cx.wake_at_wall_time(std::time::SystemTime::now() + std::time::Duration::from_secs(1));
+    }
     let body = if s.place == Place::Term {
         term::view(s, cx, t)
     } else {
@@ -68,7 +73,10 @@ fn session(s: &Ui, cx: &mut Cx<Ui>, t: &'static Theme, lead: f32, trail: f32) ->
 
 fn header(s: &Ui, t: &'static Theme, lead: f32, trail: f32, shell: bool) -> El {
     let p = s.current();
-    let (project, title) = p.map(|p| (s.project(p).to_owned(), p.title().to_owned())).unwrap_or_default();
+    let (project, title) = match &s.starting {
+        Some(n) => (n.project.clone(), n.title.clone()),
+        None => p.map(|p| (s.project(p).to_owned(), p.title().to_owned())).unwrap_or_default(),
+    };
     let mut bar = row().h(BAR).w_full().center_y().gap(8.0).pl(if lead > 0.0 { lead + 12.0 } else { 20.0 }).pr(trail + 12.0).window_drag();
     bar = bar
         .children(side_button(s, t))

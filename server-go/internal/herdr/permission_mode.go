@@ -105,7 +105,7 @@ func ClaudePermissionModeFromRaw(raw string) string {
 		return PermissionModeBypass
 	case isClaudeAutoMode(v):
 		return PermissionModeAuto
-	case strings.EqualFold(v, "default"), strings.EqualFold(v, "plan"), strings.EqualFold(v, "acceptEdits"):
+	case strings.EqualFold(v, "default"), strings.EqualFold(v, "manual"), strings.EqualFold(v, "plan"), strings.EqualFold(v, "acceptEdits"):
 		return PermissionModeAsk
 	default:
 		return ""
@@ -492,6 +492,33 @@ func isGrokBypassMode(v string) bool {
 	return strings.EqualFold(v, "bypassPermissions") || strings.EqualFold(v, "dontAsk") || strings.EqualFold(v, "auto")
 }
 
+// hasFlag is whether args give one of names, before any "--".
+func hasFlag(args []string, names ...string) bool {
+	for _, a := range args {
+		if a == "--" {
+			return false
+		}
+		for _, n := range names {
+			if a == n || strings.HasPrefix(a, n+"=") {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func codexPermissionsGiven(args []string) bool {
+	if hasFlag(args, "-a", "--ask-for-approval", "-s", "--sandbox", "--full-auto") {
+		return true
+	}
+	for i := range args {
+		if k, _, _, ok := codexConfigOverride(args, i); ok && isCodexPermissionConfigKey(k) {
+			return true
+		}
+	}
+	return false
+}
+
 // ApplyPermissionMode rewrites agent CLI flags to enforce mode ("ask" or
 // "bypass") while preserving unrelated flags (model, effort, add-dir, etc.).
 func ApplyPermissionMode(agent string, flags []string, mode string) []string {
@@ -533,6 +560,9 @@ func ApplyPermissionMode(agent string, flags []string, mode string) []string {
 			out = append([]string{"--dangerously-skip-permissions"}, out...)
 		} else if mode == PermissionModeAuto {
 			out = append([]string{"--permission-mode", "auto"}, out...)
+		} else if !hasFlag(out, "--permission-mode") {
+			// Its own default may be auto: asked to ask, it is told to.
+			out = append([]string{"--permission-mode", "default"}, out...)
 		}
 		return out
 	case "codex":
@@ -593,6 +623,9 @@ func ApplyPermissionMode(agent string, flags []string, mode string) []string {
 			out = append([]string{"--dangerously-bypass-approvals-and-sandbox"}, out...)
 		} else if mode == PermissionModeAuto {
 			out = append([]string{"--approve-for-me"}, out...)
+		} else if !codexPermissionsGiven(out) {
+			// The same for a config.toml that never asks.
+			out = append([]string{"-a", "on-request", "-s", "workspace-write"}, out...)
 		}
 		return out
 	case "agy":
