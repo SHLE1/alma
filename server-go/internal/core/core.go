@@ -26,6 +26,7 @@ import (
 	"github.com/yetone/alma/server-go/internal/originguard"
 	"github.com/yetone/alma/server-go/internal/router"
 	"github.com/yetone/alma/server-go/internal/swarm"
+	"github.com/yetone/alma/server-go/internal/worktreedir"
 )
 
 // Options is what a Core is made with.
@@ -45,6 +46,7 @@ type Core struct {
 	rt     *herdr.Runtime
 	leads  *lead.Service
 	swarms *swarm.Service
+	prefs  *prefs
 	names  fileNames
 
 	mu    sync.Mutex
@@ -56,7 +58,7 @@ const screenBuffered = 1 << 20
 
 // New builds the server; nothing runs until Start.
 func New(o Options) *Core {
-	c := &Core{o: o, reg: router.New(""), socks: map[*socket]bool{}}
+	c := &Core{o: o, reg: router.New(""), socks: map[*socket]bool{}, prefs: openPrefs(filepath.Join(o.DataDir, "prefs.json"))}
 	ro := o.Runtime
 	ro.DataDir = filepath.Join(o.DataDir, "herdr")
 	if ro.Getenv == nil {
@@ -78,7 +80,10 @@ func New(o Options) *Core {
 	if ro.Checkpoints == nil {
 		ro.Checkpoints = herdr.NewCheckpoints(filepath.Join(ro.DataDir, "checkpoints"), nil, nil)
 	}
-	c.svc = &herdr.Service{DataDir: o.DataDir}
+	if ro.WorktreesDir == nil {
+		ro.WorktreesDir = func() string { return worktreedir.Override(c.prefs.get().WorktreesDir) }
+	}
+	c.svc = &herdr.Service{DataDir: o.DataDir, PreferredAgent: func() string { return c.prefs.get().Agent }}
 	ro.Muted = c.svc.Muted
 	c.o.Runtime = ro
 	rt := herdr.NewRuntime(ro)
@@ -116,6 +121,7 @@ func New(o Options) *Core {
 	svc.Register(c.reg)
 	c.reg.Handle(http.MethodGet, "/api/health", herdr.Group, false, c.health)
 	c.registerGit()
+	c.registerPrefs()
 	c.reg.Handle(http.MethodGet, "/api/files/search", herdr.Group, false, c.fileSearch)
 	return c
 }

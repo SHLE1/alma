@@ -70,12 +70,15 @@ impl Ui {
         if self.fresh.agent != "pi" {
             body["permission_mode"] = self.fresh.mode.wire().into();
         }
-        let args = self.fresh.picks.get(&self.fresh.agent).map(|p| self.models.args(p)).unwrap_or_default();
+        let args = self.models.args(&self.fresh_pick(&self.fresh.agent));
         if !args.is_empty() {
             body["args"] = args.into();
         }
         if let Some(w) = self.workspace(&self.fresh.workspace).filter(|w| !w.folder.is_empty()) {
             body["cwd"] = w.folder.clone().into();
+        }
+        if self.workspace(&self.fresh.workspace).is_some_and(|w| w.is_repo() && w.worktree_setting.on) {
+            body["worktree"] = true.into();
         }
         l.run(
             move |port| {

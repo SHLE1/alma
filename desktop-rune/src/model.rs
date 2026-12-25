@@ -61,6 +61,25 @@ pub struct Workspace {
     pub workspace_id: String,
     pub label: String,
     pub folder: String,
+    pub git_repo: bool,
+    pub worktree_of: String,
+    pub worktree_setting: WorktreeSetting,
+}
+
+impl Workspace {
+    /// A project in git, and not a worktree of another.
+    pub fn is_repo(&self) -> bool {
+        self.git_repo && self.worktree_of.is_empty()
+    }
+}
+
+/// Whether a project's new sessions get a worktree each, and from which branch
+/// ("": the remote's default; "HEAD": the one checked out).
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct WorktreeSetting {
+    pub on: bool,
+    pub base: String,
 }
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
@@ -202,6 +221,7 @@ pub fn agent_name(kind: &str) -> &str {
         "grok" => "Grok",
         "amp" => "Amp",
         "devin" => "Devin",
+        "agy" => "Antigravity",
         k => k,
     }
 }

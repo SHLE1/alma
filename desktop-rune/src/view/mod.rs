@@ -26,7 +26,7 @@ pub fn root(s: &Ui, cx: &mut Cx<Ui>) -> El {
     let inset = cx.chrome_insets();
     let mut all = row().key("window").w_full().h_full().fill(t.bg).on_paste(|s: &mut Ui, text, tx| s.paste(text, tx));
     if !s.hide_side {
-        all = all.child(side::view(s, t, inset.leading));
+        all = all.child(if s.place == Place::Settings { settings::nav(s, t, inset.leading) } else { side::view(s, t, inset.leading) });
     }
     let lead = if s.hide_side { inset.leading } else { 0.0 };
     let body = match s.place {
@@ -150,7 +150,8 @@ pub fn button(t: &'static Theme, key: &'static str, name: &str, main: bool) -> E
 }
 
 /// A menu hung on the element keyed `on`.
-pub fn menu(t: &'static Theme, on: &'static str, side: Side, align: Align, w: f32) -> El {
+pub fn menu(t: &'static Theme, on: impl Into<String>, side: Side, align: Align, w: f32) -> El {
+    let on = on.into();
     col()
         .key(format!("{on}-menu"))
         .anchored(on, side, align, 6.0)

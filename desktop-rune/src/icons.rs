@@ -50,6 +50,9 @@ line!(DIFF, r#"<path d="M3 2h7l3 3v9H3z"/><path d="M8 5.5v4M6 7.5h4M6 11.5h4"/>"
 line!(CLOSE, r#"<path d="M4 4l8 8M12 4l-8 8"/>"#);
 line!(STOP, r#"<rect x="4.500" y="4.500" width="7" height="7" rx="1.500" fill="currentColor"/>"#);
 line!(PIN, r#"<path d="M6 2.500h4l-.5 4 2 2.500h-7l2-2.500zM8 9v4.500"/>"#);
+line!(UNDO, r#"<path d="M3 6.500h6.500a3.500 3.500 0 0 1 0 7H6M5.500 4 3 6.500 5.500 9"/>"#);
+line!(SLIDERS, r#"<path d="M2 5h6M11.500 5H14M2 11h2.500M8 11h6"/><circle cx="9.750" cy="5" r="1.750"/><circle cx="6.250" cy="11" r="1.750"/>"#);
+line!(KEYS, r#"<rect x="1.750" y="4" width="12.500" height="8" rx="1.500"/><path d="M4.500 6.750v.1M7 6.750v.1M9.300 6.750v.1M11.600 6.750v.1M5.500 9.500h5"/>"#);
 line!(DOTS, r#"<circle cx="3.5" cy="8" r="1.1" fill="currentColor" stroke="none"/><circle cx="8" cy="8" r="1.1" fill="currentColor" stroke="none"/><circle cx="12.5" cy="8" r="1.1" fill="currentColor" stroke="none"/>"#);
 
 pub static CLAUDE: Icon = Icon::svg(

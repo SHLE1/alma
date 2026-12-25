@@ -6,10 +6,12 @@ use std::collections::{BTreeSet, HashMap};
 use rune::TextEdit;
 use serde_json::{Value, json};
 
+use crate::agents::{Models, Pick};
 use crate::chat::Chat;
 use crate::link::archived;
 use crate::model::{Page, Snapshot, read, read_list};
 use crate::theme::TERM;
+use crate::ui::prefs::{Command, Page as Tab};
 use crate::ui::{Diff, FileText, Menu, Node, Online, Panel, Permission, Place, TERM_LINE, TERM_SIZE, Ui};
 
 pub const ALL: &[(&str, fn(&mut Ui))] = &[
@@ -33,6 +35,23 @@ pub const ALL: &[(&str, fn(&mut Ui))] = &[
     ("file", file),
     ("shelves", shelves),
     ("settings", settings),
+    ("settings-select", |s| {
+        settings(s);
+        s.set.open = Some("mode-select".into());
+    }),
+    ("settings-agents", settings_agents),
+    ("settings-keys", |s| {
+        settings(s);
+        s.set.page = Tab::Keys;
+        s.set.recording = Some(Command::Shell);
+        s.prefs.keys.insert("files".into(), "mod+shift+e".into());
+    }),
+    ("settings-worktrees", settings_worktrees),
+    ("settings-archive", |s| {
+        settings(s);
+        s.set.page = Tab::Archive;
+        s.set.sure = "y".into();
+    }),
     ("empty", |s| s.online = Online::On),
     ("loading", |s| {
         chat(s);
@@ -290,4 +309,39 @@ fn shelves(s: &mut Ui) {
 fn settings(s: &mut Ui) {
     base(s);
     s.place = Place::Settings;
+    s.set.sleep = 30;
+    s.set.muted = vec!["d".into()];
+}
+
+fn settings_agents(s: &mut Ui) {
+    settings(s);
+    s.set.page = Tab::Agents;
+    s.set.installable = ["claude", "codex", "opencode", "amp", "agy"].map(String::from).to_vec();
+    s.set.installs = read_list(Some(&json!([
+        {"kind": "opencode", "phase": "installing", "progress": 0.42},
+        {"kind": "amp", "phase": "failed", "error": "ampcode.com: connection refused"},
+    ])));
+    let models = [
+        ("claude", json!({"models": [{"id": "opus", "label": "Opus"}, {"id": "sonnet", "label": "Sonnet"}], "efforts": ["low", "medium", "high"]})),
+        ("codex", json!({"models": [{"id": "gpt", "label": "GPT"}], "efforts": ["low", "high"]})),
+        ("pi", json!({"models": [{"id": "a/b", "label": "b", "efforts": []}], "efforts": ["off", "high"]})),
+    ];
+    s.set.models = models.into_iter().map(|(a, m)| (a.to_owned(), Models::read(&m))).collect();
+    s.prefs.models = HashMap::from([("claude".into(), Pick { model: "opus".into(), effort: "high".into() })]);
+}
+
+fn settings_worktrees(s: &mut Ui) {
+    settings(s);
+    s.set.page = Tab::Worktrees;
+    for w in &mut s.snap.workspaces {
+        w.git_repo = true;
+        w.worktree_setting.on = w.workspace_id == "a";
+    }
+    s.set.worktrees = HashMap::from([(
+        "a".into(),
+        read_list(Some(&json!([
+            {"path": "/home/u/alma/worktrees/alma/brave-otter", "branch": "brave-otter"},
+            {"path": "/home/u/alma/worktrees/alma/calm-lynx", "branch": "fix/reconnect"},
+        ]))),
+    )]);
 }

@@ -237,3 +237,31 @@ func TestRemoveWorktreeOfAMergedWorkspace(t *testing.T) {
 		}
 	}
 }
+
+// One picked from the project's list by its path: open somewhere, or not.
+func TestRemoveWorktreeByPath(t *testing.T) {
+	g := newWtRig(t)
+	remove := func(path string, status int, code string) {
+		t.Helper()
+		got := js(routetest.Obj(t, g.reg, "POST", "/api/herdr/worktrees/remove", js(obj("workspace", "w1", "path", path)), status))
+		if code != "" && !strings.Contains(got, `"code":"`+code+`"`) {
+			t.Fatalf("want %s: %s", code, got)
+		}
+	}
+	remove(g.repo, 409, "not_worktree")
+	remove(filepath.Dir(g.repo), 409, "not_worktree")
+	g.snapshot("working", "")
+	remove(g.wt, 409, "busy")
+	g.snapshot("idle", "")
+
+	spare := g.wt + "-2"
+	g.git(g.repo, "worktree", "add", "-q", "-b", "fix/two", spare)
+	remove(spare, 200, "")
+	if _, err := os.Stat(spare); !os.IsNotExist(err) || len(g.calls) > 0 {
+		t.Fatal("only its folder goes", err, g.calls)
+	}
+	remove(g.wt, 200, "")
+	if got := strings.Join(g.calls, ","); got != "workspace.close w2" {
+		t.Fatal(got)
+	}
+}
